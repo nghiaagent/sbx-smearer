@@ -1,20 +1,20 @@
 # sbx-smearer
 
-Adds the XOOS Demux 1.2 ambiguous-indel quality tier to Roche SBX-D reads
-that were demultiplexed with an older Demux.
+Gives SBX-D reads from Demux before 1.2 the ambiguous-indel quality that
+XOOS Demux 1.2 writes.
 
 Demux 1.2.0 (XOOS 1.2, November 2026) added `--ambiguous-topology-quality-mode`,
-on by default as `smear`. After aligning R1 against R2, Demux works out every
+on by default as `smear`. After aligning R1 against R2, Demux finds every
 position a strand indel could occupy without changing the consensus and gives
-the concordant bases in that span a fourth quality, `9` (Q24), instead of `H`
-(Q39). Reads from Demux before 1.2 carry only `H`, `&` (Q5) and `7` (Q22), so
-they can't be compared directly with 1.2 output or fed to tools that expect
-the fourth tier. The aim is to rebuild that mask for older reads from the
-consensus sequence and the `YC` tag and rewrite their qualities to match 1.2.
-Sequence, `YC` and the `&` and `7` bases are left as they are.
+the concordant bases there a fourth quality, `9` (Q24), instead of `H` (Q39).
+Reads from Demux before 1.2 carry only `H`, `&` (Q5) and `7` (Q22).
 
-Status: the YC core and the smear exist; the CLI does not yet. Read
-[SCOPING.md](SCOPING.md) for what Demux 1.2 does and the design. Work
+sbx-smearer rebuilds the R1/R2 alignment of each read from its consensus
+sequence and `YC` tag, runs the same smear and turns the marked `H` bases into
+`9`. Sequence, `YC`, `&` and `7` are written as read.
+
+Status: the YC parser and the smear are done; the CLI isn't written yet.
+[SCOPING.md](SCOPING.md) covers what Demux 1.2 does and the design. Work
 packages are GitHub issues labelled `scoping`.
 
 ## Sources

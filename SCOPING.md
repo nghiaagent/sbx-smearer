@@ -13,17 +13,19 @@ Sibling repos referenced by path are siblings of this repo's directory:
 XOOS Demux 1.2.0 (November 2026) runs `--ambiguous-topology-quality-mode
 smear` by default. Concordant duplex bases that a strand indel could occupy
 without changing the consensus get a fourth quality, `9` (Q24), instead of
-`H` (Q39). Our SBX-D reads were made on the instrument by `ppa2bam` 18.2.4
-(CRAM `@PG`) and carry only `H` (Q39), `&` (Q5) and `7` (Q22).
+`H` (Q39). The SBX-D reads in this project were produced on the instrument
+by `ppa2bam` 18.2.4 (CRAM `@PG`) and carry only `H` (Q39), `&` (Q5) and `7`
+(Q22).
 
 sbx-smearer gives those reads the ambiguous quality Demux 1.2 writes in
-`smear` mode (section 4.1). `smear-override` is out of scope. FASTQ in, FASTQ out.
+`smear` mode (section 4.1). It reads and writes FASTQ. `smear-override` is
+out of scope.
 
 ## 2. What Demux does
 
 Read from the XOOS source through `gh api` at tags 1.1.0 and 1.2.0. XOOS is
-under the XOOS Public License: we read it to understand behaviour and never
-copy it. Paths are under `demux/` in Roche-AXELIOS/XOOS.
+under the XOOS Public License; it was read to understand behaviour, and none
+of its code is copied. Paths are under `demux/` in Roche-AXELIOS/XOOS.
 
 ### 2.1 Pipeline order in 1.2
 
@@ -38,10 +40,10 @@ copy it. Paths are under `demux/` in Roche-AXELIOS/XOOS.
 6. Build the quality string and YC together from the final alignment array,
    skipping ops before the trim offset.
 
-So YC is built after the smear has moved indels. 1.2 output differs from
-older output in YC letter positions and `&` positions, not only in `9`s.
-With no strand index, `smear` groups indels right and then marks while
-sweeping left, so indels end left-anchored. In `none` mode they end
+YC is built after the smear has moved indels. Accordingly, 1.2 output
+differs from older output in YC letter positions and `&` positions as well
+as in `9`s. With no strand index, `smear` groups indels right and then marks
+while sweeping left, leaving indels left-anchored. In `none` mode they end
 right-grouped.
 
 ### 2.2 Alignment array and YC
@@ -61,14 +63,14 @@ right-grouped.
 
 - Only the duplex part is smeared. The 5′ simplex tail is never masked or
   moved and always gets `7`.
-- The mask is computed on the untrimmed alignment and the start-adapter
-  trimming happens afterwards. A masked run can be cut, leaving partial
-  `9`s at the read start.
+- Demux computes the mask on the untrimmed alignment and trims the start
+  adapter afterwards. Trimming can cut a masked run, leaving partial `9`s
+  at the read start.
 - Discordant (`&`) and simplex (`7`) qualities take precedence over `9`.
 - The mask depends on where the aligner first placed the indels. A hand
   trace of the code (group right, then mark left) on the appendix's first
-  worked example gives a different mask from the documented one. The
-  appendix pseudocode is not a reliable reference; real 1.2 runs are.
+  worked example gave a different mask from the documented one. Accordingly,
+  expected values in the tests come from real 1.2 runs, not the appendix.
 
 ### 2.4 The aligner changed between 1.1 and 1.2
 
@@ -95,12 +97,13 @@ CAACAAT GCACCTGACGTACGCT <R1> A <SID> ATGTATG <revcomp SID> T <R2> AGCGTACGTCAGG
 
 SIDs are 12-mers in the bundle's `sids/hpsid.fa`. The read name ends in
 `|N`, the HPSID index (50918402C is HPSID_005, 50918124F is HPSID_004).
-Synthetic raw reads leave off the trailing `TGAAGAGC`; it makes no
-difference to Demux output.
+The trailing `TGAAGAGC` made no difference to Demux output and is left off
+synthetic raw reads.
 
-Filters that can reject a synthetic read include raw length under 50,
-trimmed consensus under 50, edit distance over budget, strand region over
-1344 and YC length 1346 or more. Use ACGT only; N handling is unclear.
+Demux rejects a synthetic read when the raw read or the trimmed consensus
+is shorter than 50, the edit distance is over budget, the strand region is
+longer than 1344 or the YC is 1346 or longer. Because N handling was unclear
+from the source, synthetic reads use ACGT only.
 
 Demux images are public and pull anonymously:
 `ghcr.io/roche-axelios/xoos/demux:{1.0.0,1.1.0,1.2.0}`. They are
@@ -137,7 +140,8 @@ Notes:
   `targets/setonix/restore_from_acacia.sh`, then run
   `bash experiments/setonix/sbxmag-default-matched-subset/launch.sh`
   interactively on `setonix-workflow`. Current sbxmag adds `-T YC`.
-  /scratch is purged after about 21 days, so copy the outputs to Acacia.
+  Because /scratch is purged after about 21 days, copy the outputs to
+  Acacia.
 - Test data stays out of git. Tests read it from `SBX_SMEARER_TESTDATA`
   (default `./data`, gitignored) and skip when it is absent.
 
@@ -151,9 +155,9 @@ sweeping left) and turns the concordant bases they mark from `H` into `9`.
 The sequence, YC, `&` and `7` bases are written as read.
 
 Demux 1.2 also writes the moved indels back into YC and `&`, and its aligner
-can place indels differently from the instrument's; neither is reproduced.
-On the local oracle slices the set of bases below Q30 agrees with real
-Demux 1.2 output for 99.9 % of bases (`tests/local_data.rs`).
+can place indels differently from the instrument's. sbx-smearer does
+neither. On the local oracle slices, bases below Q30 matched real Demux 1.2
+output for ~99.9% of bases (`tests/local_data.rs`).
 
 Strand detection (`--strand-index`) is not supported; default anchoring
 only. Keeping smeared reads usable by sbx-aln-polisher (its strict mode
@@ -199,16 +203,20 @@ sbx-smearer compare A B
 
 ### 4.3 Code
 
-- `src/yc.rs`: copied from `sbx-aln-polisher/src/yc.rs` (same author, 0BSD)
-  and extended with a writer; `src/array.rs`: the alignment array.
+Written:
+
+- `src/yc.rs`: the YC parser, copied from `sbx-aln-polisher/src/yc.rs`
+  (same author, 0BSD), plus a writer.
+- `src/array.rs`: the R1/R2 alignment array rebuilt from YC.
 - `src/smear.rs`: the group and mark passes and the new qualities.
-- `src/synth.rs`: raw duplex reads. SIDs are read at runtime from an XOOS
-  adapter bundle (`--adapter-bundle`, zip or folder). Nothing from XOOS is
-  committed.
-- `src/fastq.rs`, `src/cli.rs`, `src/stats.rs`, `src/compare.rs`,
-  `src/report.rs`.
-- The raw-read builder is a dev binary (`examples/synth_raw.rs`), not a
-  subcommand.
+- `src/fastq.rs`: FASTQ reading and writing that keeps the header.
+- `src/compare.rs`: per-read and per-base comparison of two FASTQs.
+- `src/synth.rs` and `src/bundle.rs`: raw duplex reads for the oracle. SIDs
+  are read at runtime from an XOOS adapter bundle (zip or folder); nothing
+  from XOOS is committed. The builder is a dev binary
+  (`examples/synth_raw.rs`), not a subcommand.
+
+Still to write: `src/cli.rs`, `src/stats.rs`, `src/report.rs`.
 
 ## 5. Oracle
 
@@ -217,8 +225,8 @@ reads:
 
 1. **Data.** `scripts/fetch_test_slices.sh` copies the first 100k records of
    the 2 Gb rep 1 subsamples of 50918402C and 50918124F from Acacia into
-   local `data/`, next to the HG002 fixture. The subsamples come after host
-   removal, so they hold no human reads.
+   local `data/`, next to the HG002 fixture. The subsamples were taken after
+   host removal and hold no human reads.
 2. **Runs.** `examples/synth_raw.rs` synthesises raw reads from consensus
    and YC (section 2.5) and `scripts/oracle/run_demux.sh` runs them through
    the Demux 1.2.0 container (Docker or Apptainer, linux/amd64). Output goes
@@ -241,7 +249,7 @@ reads:
 - **Local data, skipped without `SBX_SMEARER_TESTDATA`:**
   - HG002 passes strict mode.
   - On the slices, bases below Q30 agree with the stored 1.2 output for
-    more than 99.8 % of bases.
+    more than 99.8% of bases.
 - **Acceptance:** `sbx-smearer compare converted.fq demux12.fq` gives the
   per-read agreement. Runtime is timed on one full library (about 140 M
   reads, `-t 8`).
