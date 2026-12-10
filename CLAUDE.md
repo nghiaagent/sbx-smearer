@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A Rust tool that gives SBX-D reads from XOOS Demux before 1.2 the ambiguous-indel quality (`9`, Q24) that Demux 1.2 writes by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: planning, no code yet.
+A Rust tool that gives SBX-D reads from XOOS Demux before 1.2 the ambiguous-indel quality (`9`, Q24) that Demux 1.2 writes by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: library and oracle tools exist, no CLI yet. SCOPING.md holds the facts and design; read it before working here. The tool only smears: sequence, `YC`, `&` and `7` are written as read. Local oracle runs live in `data/oracle/` (gitignored); rerun them with `examples/synth_raw.rs` and `scripts/oracle/run_demux.sh`.
 
 ## Sibling repos
 

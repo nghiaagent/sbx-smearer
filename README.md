@@ -11,8 +11,11 @@ the concordant bases in that span a fourth quality, `9` (Q24), instead of `H`
 they can't be compared directly with 1.2 output or fed to tools that expect
 the fourth tier. The aim is to rebuild that mask for older reads from the
 consensus sequence and the `YC` tag and rewrite their qualities to match 1.2.
+Sequence, `YC` and the `&` and `7` bases are left as they are.
 
-Status: planning. No code yet.
+Status: the YC core and the smear exist; the CLI does not yet. Read
+[SCOPING.md](SCOPING.md) for what Demux 1.2 does and the design. Work
+packages are GitHub issues labelled `scoping`.
 
 ## Sources
 
