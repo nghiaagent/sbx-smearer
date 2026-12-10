@@ -1,12 +1,8 @@
 # Scoping: sbx-smearer
 
-Written 2026-12-09 from the XOOS Demux documentation and source and the
-sibling repos. Work packages are GitHub issues labelled
-`scoping`; each names the section here it comes from.
-
-Sibling repos referenced by path are siblings of this repo's directory:
-`roche-sbx-scripts`, `roche-sbx-analysis`, `maganalysiscompare`, `sbxmag`,
-`sbx-aln-polisher`.
+Written 2026-12-09 from the XOOS Demux documentation and source. Work
+packages are GitHub issues labelled `scoping`; each names the section here
+it comes from.
 
 ## 1. Problem
 
@@ -124,9 +120,9 @@ Input FASTQs carry YC in the header comment, after a TAB or a space. The
 reader accepts either and writes back whichever it read.
 
 Test data stays out of git. Tests read it from `SBX_SMEARER_TESTDATA`
-(default `./data`, gitignored) and skip when it is absent. The public HG002
-fixture is `maganalysiscompare/tests/testdata/sbx/HG002_sbx.fastq.gz` (10k
-reads, CC BY-NC).
+(default `./data`, gitignored) and skip when it is absent. The HG002
+fixture, `data/HG002_sbx.fastq.gz`, is 10k reads of public HG002 SBX-D data
+(CC BY-NC).
 
 ## 4. Design
 
@@ -143,8 +139,7 @@ neither. On the local oracle slices, bases below Q30 matched real Demux 1.2
 output for ~99.9% of bases (`tests/local_data.rs`).
 
 Strand detection (`--strand-index`) is not supported; default anchoring
-only. Keeping smeared reads usable by sbx-aln-polisher (its strict mode
-rejects Q24) is out of scope.
+only.
 
 ### 4.2 Interface
 
@@ -188,8 +183,7 @@ sbx-smearer compare A B
 
 Written:
 
-- `src/yc.rs`: the YC parser, copied from `sbx-aln-polisher/src/yc.rs`
-  (same author, 0BSD), plus a writer.
+- `src/yc.rs`: the YC parser and writer.
 - `src/array.rs`: the R1/R2 alignment array rebuilt from YC.
 - `src/smear.rs`: the group and mark passes and the new qualities.
 - `src/fastq.rs`: FASTQ reading and writing that keeps the header.
