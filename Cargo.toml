@@ -8,8 +8,13 @@ description = "Add XOOS Demux 1.2 ambiguous-indel (Q24) qualities to SBX-D reads
 repository = "https://github.com/nghiaagent/sbx-smearer"
 
 [dependencies]
+needletail = "0.7"
+thiserror = "2"
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
 debug = 1
+
+[dev-dependencies]
+proptest = "1"
