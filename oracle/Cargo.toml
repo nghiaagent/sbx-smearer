@@ -1,0 +1,12 @@
+[package]
+name = "sbx-smearer-oracle"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "0BSD"
+description = "Checks sbx-smearer against real XOOS Demux 1.2 runs"
+publish = false
+
+[dependencies]
+sbx-smearer = { path = ".." }
+zip = { version = "2", default-features = false, features = ["deflate"] }
