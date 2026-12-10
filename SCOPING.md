@@ -1,7 +1,7 @@
 # Scoping: sbx-smearer
 
-Written 2026-12-09 from the XOOS Demux documentation and source, the sibling
-repos and the SBX-D data on Acacia. Work packages are GitHub issues labelled
+Written 2026-12-09 from the XOOS Demux documentation and source and the
+sibling repos. Work packages are GitHub issues labelled
 `scoping`; each names the section here it comes from.
 
 Sibling repos referenced by path are siblings of this repo's directory:
@@ -13,9 +13,8 @@ Sibling repos referenced by path are siblings of this repo's directory:
 XOOS Demux 1.2.0 (November 2026) runs `--ambiguous-topology-quality-mode
 smear` by default. Concordant duplex bases that a strand indel could occupy
 without changing the consensus get a fourth quality, `9` (Q24), instead of
-`H` (Q39). The SBX-D reads in this project were produced on the instrument
-by `ppa2bam` 18.2.4 (CRAM `@PG`) and carry only `H` (Q39), `&` (Q5) and `7`
-(Q22).
+`H` (Q39). SBX-D reads from Demux before 1.2 carry only `H` (Q39), `&` (Q5)
+and `7` (Q22).
 
 sbx-smearer gives those reads the ambiguous quality Demux 1.2 writes in
 `smear` mode (section 4.1). It reads and writes FASTQ. `smear-override` is
@@ -96,7 +95,7 @@ CAACAAT GCACCTGACGTACGCT <R1> A <SID> ATGTATG <revcomp SID> T <R2> AGCGTACGTCAGG
 ```
 
 SIDs are 12-mers in the bundle's `sids/hpsid.fa`. The read name ends in
-`|N`, the HPSID index (50918402C is HPSID_005, 50918124F is HPSID_004).
+`|N`, the HPSID index.
 The trailing `TGAAGAGC` made no difference to Demux output and is left off
 synthetic raw reads.
 
@@ -121,29 +120,13 @@ Both append `:<bitflag>|<sid>` to FASTQ read names.
 
 ## 3. Data
 
-| Data | Location | YC? |
-|---|---|---|
-| 2 Gb subsamples (what the experiments use) | `pawsey1426:nghiaagent-roche-sbx-outputs/experiment_runs/subsample-default/subsampled/<id>_roche_2gb_rep_1.subsampled.fastq.gz` (2026-10-31) | Yes, after a TAB |
-| Full-size FASTQs | `…/sbxmag-default-matched-subset/reads/raw/<id>_raw_other.fq.gz` (2026-09-11) | No |
-| Raw CRAMs | `pawsey1172:roche-sbx/<run>_cycleNN/<id>_HPSID_NNN/<id>_HPSID_NNN_L1.cram` | Yes (BAM tag) |
-| HG002 fixture | `maganalysiscompare/tests/testdata/sbx/HG002_sbx.fastq.gz` (10k reads, CC BY-NC) | Yes, after a space |
+Input FASTQs carry YC in the header comment, after a TAB or a space. The
+reader accepts either and writes back whichever it read.
 
-Notes:
-
-- The FASTQ reader accepts a TAB or a space before `YC:Z:` and writes back
-  whichever it read.
-- The raw CRAMs are coordinate-sorted against GRCh38: human-mapped reads
-  first, unmapped bacterial reads at the end.
-- Full-size FASTQs with YC come from rerunning the Setonix experiment
-  `roche-sbx-scripts/experiments/setonix/sbxmag-default-matched-subset`
-  (pawsey1172). Restore the CRAMs to /scratch with
-  `targets/setonix/restore_from_acacia.sh`, then run
-  `bash experiments/setonix/sbxmag-default-matched-subset/launch.sh`
-  interactively on `setonix-workflow`. Current sbxmag adds `-T YC`.
-  Because /scratch is purged after about 21 days, copy the outputs to
-  Acacia.
-- Test data stays out of git. Tests read it from `SBX_SMEARER_TESTDATA`
-  (default `./data`, gitignored) and skip when it is absent.
+Test data stays out of git. Tests read it from `SBX_SMEARER_TESTDATA`
+(default `./data`, gitignored) and skip when it is absent. The public HG002
+fixture is `maganalysiscompare/tests/testdata/sbx/HG002_sbx.fastq.gz` (10k
+reads, CC BY-NC).
 
 ## 4. Design
 
@@ -223,10 +206,8 @@ Still to write: `src/cli.rs`, `src/stats.rs`, `src/report.rs`.
 The tests check the smear against real Demux 1.2.0 output for the same
 reads:
 
-1. **Data.** `scripts/fetch_test_slices.sh` copies the first 100k records of
-   the 2 Gb rep 1 subsamples of 50918402C and 50918124F from Acacia into
-   local `data/`, next to the HG002 fixture. The subsamples were taken after
-   host removal and hold no human reads.
+1. **Data.** The HG002 fixture and slices of local SBX-D FASTQs in
+   `data/`.
 2. **Runs.** `examples/synth_raw.rs` synthesises raw reads from consensus
    and YC (section 2.5) and `scripts/oracle/run_demux.sh` runs them through
    the Demux 1.2.0 container (Docker or Apptainer, linux/amd64). Output goes
