@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use sbx_smearer::array::Alignment;
-use sbx_smearer::fastq::{self, Reader, Record};
-use sbx_smearer::smear::{smear, Tiers};
+use sbx_smearer::alignment::Alignment;
+use sbx_smearer::fastq::Record;
+use sbx_smearer::smear::QualityScores;
 use sbx_smearer::yc::Yc;
 use sbx_smearer_oracle::compare::{classify, key, Tally};
 
@@ -46,8 +46,9 @@ fn slices() -> Vec<(String, PathBuf, PathBuf)> {
 }
 
 fn load(path: &Path) -> Vec<Record> {
-    Reader::new(fastq::open(path).unwrap())
-        .collect::<std::io::Result<_>>()
+    Record::open(path)
+        .unwrap()
+        .collect::<Result<_, _>>()
         .unwrap()
 }
 
@@ -59,7 +60,7 @@ const LOW_AGREE_MIN: f64 = 0.998;
 // unchanged.
 #[test]
 fn smear_agrees_with_demux_1_2_below_q30() {
-    let tiers = Tiers::default();
+    let scores = QualityScores::default();
     let slices = slices();
     if slices.is_empty() {
         eprintln!("skipped: no Demux runs under SBX_SMEARER_TESTDATA/oracle");
@@ -68,17 +69,17 @@ fn smear_agrees_with_demux_1_2_below_q30() {
     for (name, input, demux) in slices {
         let want: HashMap<String, Record> = load(&demux)
             .into_iter()
-            .map(|r| (key(r.name()).to_string(), r))
+            .map(|r| (key(&r.name()).to_string(), r))
             .collect();
         let mut tally = Tally::default();
         for mut r in load(&input) {
             let yc = Yc::parse(r.yc().unwrap()).unwrap();
             let aln = Alignment::from_read(&r.seq, &yc).unwrap();
-            r.qual = smear(&r.seq, &aln, tiers).qual;
-            let Some(b) = want.get(key(r.name())) else {
+            r.qual = aln.smear(&r.seq, scores).qual;
+            let Some(b) = want.get(key(&r.name())) else {
                 continue;
             };
-            tally.add(classify(&r, b, tiers.concordant, tiers.ambiguous));
+            tally.add(classify(&r, b, scores.concordant, scores.ambiguous));
             if r.seq == b.seq {
                 tally.bases.add(&r.qual, &b.qual, b'?');
             }

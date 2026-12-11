@@ -30,12 +30,12 @@ fn is_digits(s: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Diff {
     Identical,
-    /// Same sequence and YC; qualities differ only by concordant duplex bases
-    /// in A that are ambiguous in B.
+    /// Same sequence and YC; qualities differ only by concordant bases
+    /// in A that are ambiguous duplex bases in B.
     OnlyAmbiguousAdded,
     /// Same sequence and YC; other quality differences.
     QualityOther,
-    /// Same sequence, different YC (discordant duplex bases moved).
+    /// Same sequence, different YC (discordant bases moved).
     YcChanged,
     /// Different sequence or length.
     Sequence,
@@ -54,7 +54,7 @@ impl Diff {
 }
 
 /// Compare record `a` against record `b`. `concordant` and `ambiguous` are
-/// the quality characters of those tiers.
+/// the concordant and ambiguous duplex quality scores.
 pub fn classify(a: &Record, b: &Record, concordant: u8, ambiguous: u8) -> Diff {
     if a.seq != b.seq {
         return Diff::Sequence;

@@ -9,11 +9,12 @@
 //! ```
 //!
 //! R2 is sequenced after the hairpin, back towards the start of the insert.
-//! When the consensus starts with an R1-only simplex overhang, R2 stopped
+//! When the consensus starts with an R1 simplex tail, R2 stopped
 //! before reaching the insert start, so the raw read ends inside R2 and
 //! carries no end adapter.
 
-use sbx_smearer::array::Alignment;
+use sbx_smearer::alignment::Alignment;
+use sbx_smearer::yc::Strand;
 
 pub const RUNWAY: &[u8] = b"CAACAAT";
 pub const START_ADAPTER: &[u8] = b"GCACCTGACGTACGCT";
@@ -42,12 +43,12 @@ pub fn revcomp(s: &[u8]) -> Vec<u8> {
 
 /// True when R2 was sequenced all the way back to the start of the insert.
 pub fn r2_reaches_start(aln: &Alignment) -> bool {
-    aln.left_overhang == 0 || !aln.left_from_r1
+    aln.left.len == 0 || aln.left.strand == Strand::R2
 }
 
 /// Build the raw duplex read for a consensus read.
 pub fn raw_read(seq: &[u8], aln: &Alignment, sid: &[u8], opts: Options) -> Vec<u8> {
-    let (r1, r2) = aln.strands(seq);
+    let (r1, r2) = aln.to_strands(seq);
     let mut out = Vec::with_capacity(r1.len() + r2.len() + 100);
     out.extend_from_slice(RUNWAY);
     out.extend_from_slice(START_ADAPTER);

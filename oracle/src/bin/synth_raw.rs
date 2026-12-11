@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 
-use sbx_smearer::array::Alignment;
-use sbx_smearer::fastq::{self, Reader};
+use sbx_smearer::alignment::Alignment;
+use sbx_smearer::fastq::Record;
 use sbx_smearer::yc::Yc;
 use sbx_smearer_oracle::bundle::{sid_number, Sids};
 use sbx_smearer_oracle::synth::{raw_read, Options};
@@ -32,14 +32,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut out = BufWriter::new(std::fs::File::create(format!("{prefix}.fastq"))?);
     let mut used = BTreeSet::new();
     let (mut written, mut skipped) = (0usize, 0usize);
-    for rec in Reader::new(fastq::open(&PathBuf::from(pos[1]))?) {
+    for rec in Record::open(&PathBuf::from(pos[1]))? {
         let rec = rec?;
         let parsed = rec
             .yc()
             .ok_or("no YC")
             .and_then(|t| Yc::parse(t).map_err(|_| "bad YC"))
             .and_then(|yc| Alignment::from_read(&rec.seq, &yc).map_err(|_| "YC doesn't fit"));
-        let (Ok(aln), Some(n)) = (parsed, sid_number(rec.name())) else {
+        let (Ok(aln), Some(n)) = (parsed, sid_number(&rec.name())) else {
             skipped += 1;
             continue;
         };
