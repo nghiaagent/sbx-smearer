@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A Rust tool that gives SBX-D reads from XOOS Demux before 1.2 the ambiguous-indel quality (`9`, Q24) that Demux 1.2 writes by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: the library and the oracle tools exist; there is no CLI yet. Read SCOPING.md, which has the facts and the design, before working here. The tool only smears: sequence, `YC`, `&` and `7` are written as read. Local oracle runs live in `data/oracle/` (gitignored); rerun them with `examples/synth_raw.rs` and `scripts/oracle/run_demux.sh`.
+A Rust tool that gives SBX-D reads from XOOS Demux before 1.2 the ambiguous duplex quality (`9`, Q24) that Demux 1.2 writes by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: the library exists; there is no CLI yet. Read SCOPING.md, which has the facts and the design, before working here. The tool only smears: sequence, `YC`, `&` and `7` are written as read. The repository holds only the program.
 
 ## XOOS
 
@@ -13,7 +13,10 @@ Source: https://github.com/Roche-AXELIOS/XOOS (`demux/`), under the XOOS Public 
 ## Terminology
 
 - Say SBX-D, not "Roche SBX" or bare "SBX". Demux, XOOS and tool names keep their own case.
-- Quality tiers: `H` Q39 concordant, `&` Q5 discordant, `7` Q22 simplex tail, `9` Q24 ambiguous (Demux 1.2 only).
+- Base types, as Roche names them, with their quality: `H` Q39 concordant, `9` Q24 ambiguous duplex (Demux 1.2 only), `&` Q5 discordant, `7` Q22 simplex tail. Use these names in prose; code identifiers use the first word (`simplex`, `concordant`, `discordant`, `ambiguous`).
+- A discordant base is a mismatch (R1 and R2 have different bases) or an indel (only one strand has a base), as in Roche's lookup table ("Discordant (mismatch)"). Say indel, not "strand indel" or "substitution".
+- YC parts, as Roche names them: left overhang, duplex segment, right overhang, split by two delimiters (`+`, `-`). In the duplex segment, numbers are runs of concordant bases and letters are discordant bases.
+- The smear's two passes, from the Demux appendix: the grouping pass and the marking pass. A run of adjacent indels is an indel block.
 
 ## Rust
 
