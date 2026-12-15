@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A Rust tool that performs indel smearing on SBX-D reads from XOOS Demux before 1.2: concordant bases at topologically ambiguous indel positions get the ambiguous duplex quality score (`9`, Q24). Demux 1.2 smears indels itself by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: the library exists; there is no CLI yet. Read SCOPING.md, which has the facts and the design, before working here. The tool only smears: sequence, `YC`, `&` and `7` are written as read. The repository holds only the program.
+A Rust tool that performs indel smearing on SBX-D reads from XOOS Demux before 1.2: concordant bases at topologically ambiguous indel positions get the ambiguous duplex quality score (`9`, Q24). Demux 1.2 smears indels itself by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: the library and the command-line program (`src/main.rs`) are written. Read SCOPING.md, which has the facts and the design, before working here. The tool only smears: sequence, `YC`, `&` and `7` are written as read. The repository holds only the program.
 
 ## XOOS
 
@@ -18,6 +18,7 @@ Source: https://github.com/Roche-AXELIOS/XOOS (`demux/`), under the XOOS Public 
 - A discordant base is a mismatch (R1 and R2 have different bases) or an indel (only one strand has a base), as in Roche's lookup table ("Discordant (mismatch)"). Say indel, not "strand indel" or "substitution".
 - YC parts, as Roche names them: left overhang, duplex segment, right overhang, split by two delimiters (`+`, `-`). In the duplex segment, numbers are runs of concordant bases and letters are discordant bases.
 - The smear's two passes, from the Demux appendix: the grouping pass and the marking pass. A run of adjacent indels is an indel block.
+- A read that fails a check is a rejected read: the smear rejects it, for a reject reason whose key (`SmearError::key`) is what users see. Don't say refused, bad or skipped. The default mode is strict (the run stops at the first rejected read); `--lenient` writes rejected reads unchanged. A read that passed the checks is a smeared read. The JSON in `OUT.summary.json` is the summary, not a report or metrics.
 
 ## Rust
 
