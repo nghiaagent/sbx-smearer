@@ -13,7 +13,7 @@ Source: https://github.com/Roche-AXELIOS/XOOS (`demux/`), under the XOOS Public 
 
 ## Rust
 
-- Edition 2021, `rust-version = "1.80"`, licence 0BSD.
+- Edition 2024, `rust-version = "1.100"`, licence 0BSD.
 - Before committing: `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release`. CI runs the same three.
 - Fixtures with Roche data are CC BY-NC 4.0; say so in a README next to them.
 
