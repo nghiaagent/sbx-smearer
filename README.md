@@ -10,13 +10,7 @@ sbx-smearer produces similar, but not the same output as XOOS demux 1.2. This is
 - sbx-smearer uses consensus reads, which lacks adapter sequences that could assist with alignment.  
 - R1/R2 pairwise alignment behaviour changed between XOOS demux 1.1 and 1.2.  
 
-## CLAUDE ZONE 🤖
-
-Status: the library is done; the CLI isn't written yet.
-[SCOPING.md](SCOPING.md) has the design, and work packages are GitHub issues
-labelled `scoping`.
-
-### Program flowchart
+## Program flowchart
 
 Dashed boxes are CLI features that aren't written yet.
 
@@ -45,8 +39,14 @@ flowchart TD
 |---|---|---|
 | `src/fastq.rs` | `Record::open`, `Record::yc`, `Record::write_to` | Reads FASTQ (plain, gzip or stdin), finds the YC tag, writes records back |
 | `src/yc.rs` | `Yc::parse`, `letter_base_type` | Parses a YC tag into overhangs and duplex tokens |
-| `src/alignment.rs` | `Alignment::from_read`, `Alignment::to_strands` | Rebuilds the R1/R2 alignment, one op per duplex base |
-| `src/smear.rs` | `Record::smear`, `Alignment::ambiguity_mask`, `QualityScores` | Checks qualities, runs both passes, writes Q24 |
+| `src/alignment.rs` | `Alignment::from_read`, `Alignment::to_strands` | Rebuilds R1/R2 alignment, rebuilds R1/R2 reads |
+| `src/smear.rs` | `Record::smear`, `Alignment::ambiguity_mask`, `QualityScores` | Checks qualities, smear indels, writes new qualities |
+
+## CLAUDE ZONE 🤖
+
+Status: the library is done; the CLI isn't written yet.
+[SCOPING.md](SCOPING.md) has the design, and work packages are GitHub issues
+labelled `scoping`.
 
 ### Example: one HG002 read
 
