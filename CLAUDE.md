@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-A Rust tool that gives SBX-D reads from XOOS Demux before 1.2 the ambiguous duplex quality (`9`, Q24) that Demux 1.2 writes by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: the library exists; there is no CLI yet. Read SCOPING.md, which has the facts and the design, before working here. The tool only smears: sequence, `YC`, `&` and `7` are written as read. The repository holds only the program.
+A Rust tool that performs indel smearing on SBX-D reads from XOOS Demux before 1.2: concordant bases at topologically ambiguous indel positions get the ambiguous duplex quality score (`9`, Q24). Demux 1.2 smears indels itself by default (`--ambiguous-topology-quality-mode smear`). See README.md for the background and sources. Status: the library exists; there is no CLI yet. Read SCOPING.md, which has the facts and the design, before working here. The tool only smears: sequence, `YC`, `&` and `7` are written as read. The repository holds only the program.
 
 ## XOOS
 
@@ -13,6 +13,7 @@ Source: https://github.com/Roche-AXELIOS/XOOS (`demux/`), under the XOOS Public 
 ## Terminology
 
 - Say SBX-D, not "Roche SBX" or bare "SBX". Demux, XOOS and tool names keep their own case.
+- Describe the tool by what it does: indel smearing, which marks topologically ambiguous concordant bases. Don't describe it as giving reads Demux 1.2's quality scores. Roche's wording is in the Demux appendix ("Indel smearing") and the `--ambiguous-topology-quality-mode` help.
 - Base types, as Roche names them, with their quality: `H` Q39 concordant, `9` Q24 ambiguous duplex (Demux 1.2 only), `&` Q5 discordant, `7` Q22 simplex tail. Use these names in prose; code identifiers use the first word (`simplex`, `concordant`, `discordant`, `ambiguous`).
 - A discordant base is a mismatch (R1 and R2 have different bases) or an indel (only one strand has a base), as in Roche's lookup table ("Discordant (mismatch)"). Say indel, not "strand indel" or "substitution".
 - YC parts, as Roche names them: left overhang, duplex segment, right overhang, split by two delimiters (`+`, `-`). In the duplex segment, numbers are runs of concordant bases and letters are discordant bases.

@@ -1,6 +1,6 @@
-//! Gives SBX-D reads from XOOS Demux before 1.2 the indel smearing behaviour
-//! that Demux 1.2 performs with `--ambiguous-topology-quality-mode smear`. See
-//! SCOPING.md.
+//! Indel smearing for SBX-D reads from XOOS Demux before 1.2. Indel smearing
+//! marks concordant bases at topologically ambiguous indel positions with the
+//! ambiguous duplex quality score (Q24).
 //!
 //! [`fastq`] reads and writes FASTQ records.
 //! [`yc`] parses the YC tag in a record's header.
