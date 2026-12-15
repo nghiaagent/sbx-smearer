@@ -6,6 +6,10 @@ A Rust tool that gives SBX-D reads from XOOS Demux before 1.2 the ambiguous-inde
 
 Source: https://github.com/Roche-AXELIOS/XOOS (`demux/`), under the XOOS Public License. Work from the documented procedure in `demux/docs/appendix.md`; ask before copying XOOS code.
 
+## Prose
+
+- To review a finished passage in README.md, SCOPING.md or a long doc comment, load the `reader-expectations-prose` skill (Gopen & Swan). It checks sentence and paragraph structure: what opens and closes each sentence, and gaps between sentences. The Terminology rules below still decide the names. Use it on a section at a time, not while drafting.
+
 ## Terminology
 
 - Say SBX-D, not "Roche SBX" or bare "SBX". Demux, XOOS and tool names keep their own case.
