@@ -6,13 +6,15 @@ it comes from.
 
 ## 1. Problem
 
-XOOS Demux 1.2.0 (November 2026) runs `--ambiguous-topology-quality-mode
-smear` by default. Concordant bases that an indel could occupy
-without changing the consensus get a fourth quality, `9` (Q24), instead of
-`H` (Q39). SBX-D reads from Demux before 1.2 carry only `H` (Q39), `&` (Q5)
-and `7` (Q22).
+Indel smearing is the Demux method for finding the other positions an indel
+could occupy in the R1/R2 pairwise alignment without changing the consensus.
+Concordant bases at these topologically ambiguous positions get a fourth
+quality score, `9` (Q24, ambiguous duplex), instead of `H` (Q39). XOOS Demux
+1.2.0 (November 2026) smears indels by default
+(`--ambiguous-topology-quality-mode smear`). SBX-D reads from Demux before
+1.2 have not been smeared: they carry only `H` (Q39), `&` (Q5) and `7` (Q22).
 
-sbx-smearer gives those reads the ambiguous duplex quality Demux 1.2 writes in
+sbx-smearer performs indel smearing on those reads, as Demux 1.2 does in
 `smear` mode (section 4.1). It reads and writes FASTQ. `smear-override` is
 out of scope.
 
@@ -130,7 +132,7 @@ sbx-smearer [IN] [-o OUT] [--lenient] [-t N]
   - a missing YC
   - a YC that doesn't parse
   - a YC expansion that doesn't match the read length
-  - a `9` (Q24): the read already has Demux 1.2 qualities, for example
+  - a `9` (Q24): the read has already been smeared, for example
     `read already has base qualities for ambiguous duplex bases (Q24 at base
     41)`; counted under its own reason (`already_smeared`) in `--summary`
   - any other quality outside the three quality scores Demux 1.1 writes
