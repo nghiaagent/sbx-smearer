@@ -3,7 +3,7 @@ name = "sbx-smearer"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
-license = "0BSD"
+license = "MIT"
 description = "Add XOOS Demux 1.2 ambiguous-indel (Q24) qualities to SBX-D reads demuxed with older Demux"
 repository = "https://github.com/nghiaagent/sbx-smearer"
 

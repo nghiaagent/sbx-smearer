@@ -116,5 +116,4 @@ cargo build --release
 
 ## Licence
 
-0BSD. XOOS is under the XOOS Public License, which does not cover this
-repository; check it before copying any XOOS code here.
+MIT; see [LICENSE](LICENSE).
