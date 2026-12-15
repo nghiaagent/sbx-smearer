@@ -393,3 +393,23 @@ fn quality_score_cases() -> Vec<(&'static str, Option<QualityScores>)> {
         ("7H& ", None),
     ]
 }
+
+/// Checks that each `--output-quality-scores` value that parses is written
+/// back as the same text.
+#[test]
+fn quality_scores_write_back_as_parsed() {
+    let cases = quality_score_cases();
+    // Parse each value and write back the ones that parse.
+    let written: Vec<String> = cases
+        .iter()
+        .filter_map(|&(text, _)| text.parse::<QualityScores>().ok())
+        .map(|scores| scores.to_string())
+        .collect();
+    // Written text should match the values that parse.
+    let expected: Vec<String> = cases
+        .iter()
+        .filter(|(_, scores)| scores.is_some())
+        .map(|&(text, _)| text.to_string())
+        .collect();
+    assert_eq!(written, expected);
+}

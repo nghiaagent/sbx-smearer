@@ -23,6 +23,7 @@
 //! [`Alignment::ambiguity_mask`] marks the positions an indel could occupy.
 //! [`QualityScores`] holds the quality score written for each base type.
 
+use std::fmt::{self, Display, Formatter};
 use std::iter::repeat_n;
 use std::str::FromStr;
 
@@ -277,6 +278,20 @@ impl FromStr for QualityScores {
             discordant: bytes[2],
             ambiguous: bytes[3],
         })
+    }
+}
+
+impl Display for QualityScores {
+    /// Writes the 4 characters in the order of the fields.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{}{}{}{}",
+            self.simplex as char,
+            self.concordant as char,
+            self.discordant as char,
+            self.ambiguous as char
+        )
     }
 }
 
