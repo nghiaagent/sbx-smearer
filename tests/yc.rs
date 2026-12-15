@@ -351,7 +351,7 @@ fn discordant_cases() -> Vec<(&'static str, Vec<BaseType>)> {
 
 // YcError
 
-/// Checks that each malformed tag gives [`YcError::Parse`].
+/// Checks that each malformed tag gives [`YcError::Unparsable`].
 #[test]
 fn rejects_bad_tags() {
     let cases = bad_tag_cases();

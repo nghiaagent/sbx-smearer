@@ -162,7 +162,7 @@ fn bad_read_cases() -> Vec<(&'static str, &'static str, YcError)> {
         (
             "CAC",
             "+1Z1+",
-            YcError::Base {
+            YcError::BaseMismatch {
                 pos: 1,
                 letter: b'Z',
                 base: b'A',
@@ -172,7 +172,7 @@ fn bad_read_cases() -> Vec<(&'static str, &'static str, YcError)> {
         (
             "CGC",
             "+1W1+",
-            YcError::Base {
+            YcError::BaseMismatch {
                 pos: 1,
                 letter: b'W',
                 base: b'G',
@@ -191,7 +191,7 @@ fn bad_read_cases() -> Vec<(&'static str, &'static str, YcError)> {
         (
             "CaC",
             "+1I1+",
-            YcError::Base {
+            YcError::BaseMismatch {
                 pos: 1,
                 letter: b'I',
                 base: b'a',

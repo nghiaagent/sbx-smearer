@@ -41,16 +41,17 @@ impl Record {
     ///
     /// # Errors
     ///
-    /// - [`SmearError::Missing`] if the header has no YC tag.
+    /// - [`SmearError::YcMissing`] if the header has no YC tag.
     /// - [`SmearError::Yc`] if the tag doesn't parse or doesn't describe this
     ///   read.
     /// - [`SmearError::AlreadySmeared`] if a quality is already Q24.
-    /// - [`SmearError::Quality`] if a quality does not match its base type.
+    /// - [`SmearError::QualityMismatch`] if a quality does not match its base
+    ///   type.
     pub fn smear(&mut self, scores: QualityScores) -> Result<usize, SmearError> {
         // Rebuild the R1/R2 alignment from the YC tag in the header.
-        let tag = self.yc().ok_or(SmearError::Missing)?;
+        let tag = self.yc().ok_or(SmearError::YcMissing)?;
         let alignment = Alignment::from_read(&self.seq, &Yc::parse(tag)?)?;
-        // Refuse a read whose qualities aren't those written by Demux before
+        // Reject a read whose qualities aren't those written by Demux before
         // 1.2.
         alignment.check_qualities(&self.qual)?;
         // Replace only the qualities; the header and sequence stay as read.
@@ -66,8 +67,8 @@ impl Alignment {
     /// # Errors
     ///
     /// - [`SmearError::AlreadySmeared`] at the first Q24.
-    /// - [`SmearError::Quality`] at the first base whose quality isn't the
-    ///   default for its base type.
+    /// - [`SmearError::QualityMismatch`] at the first base whose quality isn't
+    ///   the default for its base type.
     fn check_qualities(&self, qual: &[u8]) -> Result<(), SmearError> {
         let demux = QualityScores::DEMUX;
         // Demux before 1.2 never writes Q24, so a Q24 means Demux 1.2 has
@@ -86,7 +87,7 @@ impl Alignment {
             .zip(&expected)
             .position(|(quality, want)| quality != want)
         {
-            Some(pos) => Err(SmearError::Quality {
+            Some(pos) => Err(SmearError::QualityMismatch {
                 pos,
                 expected: expected[pos],
                 quality: qual[pos],
@@ -279,12 +280,12 @@ impl FromStr for QualityScores {
     }
 }
 
-/// Reason [`Record::smear`] refuses a read.
+/// Reason [`Record::smear`] rejects a read.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum SmearError {
     /// The read has no YC tag.
     #[error("no YC tag")]
-    Missing,
+    YcMissing,
     /// The YC tag is malformed or doesn't describe the read.
     #[error(transparent)]
     Yc(#[from] YcError),
@@ -294,7 +295,7 @@ pub enum SmearError {
     /// A base's quality isn't the one Demux before 1.2 writes for its base
     /// type.
     #[error("base {pos} has quality {} but its base type has quality {}", *.quality as char, *.expected as char)]
-    Quality {
+    QualityMismatch {
         pos: usize,
         expected: u8,
         quality: u8,
@@ -305,10 +306,10 @@ impl SmearError {
     /// Returns a short machine-readable name for the reason.
     pub fn key(&self) -> &'static str {
         match self {
-            SmearError::Missing => "yc_missing",
+            SmearError::YcMissing => "yc_missing",
             SmearError::Yc(error) => error.key(),
             SmearError::AlreadySmeared { .. } => "already_smeared",
-            SmearError::Quality { .. } => "quality_mismatch",
+            SmearError::QualityMismatch { .. } => "quality_mismatch",
         }
     }
 }
