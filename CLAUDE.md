@@ -17,6 +17,23 @@ Source: https://github.com/Roche-AXELIOS/XOOS (`demux/`), under the XOOS Public 
 - Before committing: `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test --release`. CI runs the same three.
 - Fixtures with Roche data are CC BY-NC 4.0; say so in a README next to them.
 
+## Coding style
+
+Adapted from the coding style in posit-dev/ark's and posit-dev/air's AGENTS.md.
+
+- Avoid `.unwrap()` and `.expect()`. For truly unrecoverable errors, use an explicit `match` with a `panic!` branch. For recoverable errors, propagate with `?`.
+- For error messages, prefer inline format arguments: `format!("Message: {err}")`, not `format!("Message: {}", err)`.
+- When a `match` expression is the last expression in a function, omit `return` in its arms and let it be the function's value.
+- Use `return` mainly for early exits. Keep the main logic as unnested as possible: prefer `let ... else` to return early or `continue` a loop, over `if let`.
+- Prefer returning a structured enum (`Changed`/`Unchanged`) over a boolean.
+- Avoid unnecessary `.clone()`. Prefer returning `&str` over `String` from accessors so callers only allocate when they need to. Reorder operations to avoid cloning, for example build the output before consuming the source data.
+- When you extract code into a function, put it below the calling function. Code should read top to bottom like a call stack, with the main logic and its context first. Use judgement where that isn't possible.
+- When two code paths do analogous things, make them structurally parallel so the symmetry is visible.
+- Name closure and pattern bindings after what they hold, not by a single letter. Keep names short, but disambiguate when needed: `|record| record.seq()`, not `|r| r.seq()`.
+- Import with `use` rather than qualifying with `::`, unless the file already qualifies that path. Put `use` statements at file or `mod tests` level, not inside functions.
+- Keep `Cargo.toml` dependencies in alphabetical order.
+- Comments explain why, not what. Reference a GitHub issue when a behaviour comes from a specific bug report. Don't let comments drift from the code: when behaviour changes, update nearby comments, and when a file is renamed, update its header comment.
+
 ## Data and scripts
 
 - Data isn't in the repo. `data/` and `output/` are gitignored.
