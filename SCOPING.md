@@ -114,10 +114,9 @@ only.
 ### 4.2 Interface
 
 ```
-sbx-smearer smear [IN] [-o OUT] [--lenient] [-t N]
+sbx-smearer [IN] [-o OUT] [--lenient] [-t N]
     [--output-quality-scores 7H&9]
     [--summary summary.json] [--diff diff.tsv.gz] [--metrics metrics.tsv]
-sbx-smearer stats [IN]
 ```
 
 - **Input and output**, seqtk-style:
@@ -155,8 +154,6 @@ sbx-smearer stats [IN]
 - **Headers** are written as read. There is no provenance tag on reads.
 - **Threads:** `-t N` processes ordered chunks with rayon and uses
   multi-threaded gzip. Output order equals input order.
-- **`stats`** counts quality scores, ambiguous duplex bases and YC base types on any FASTQ,
-  including real Demux 1.2 output.
 
 ### 4.3 Code
 
@@ -167,7 +164,7 @@ Written:
 - `src/smear.rs`: the group and mark passes and the new qualities.
 - `src/fastq.rs`: FASTQ reading and writing that keeps the header.
 
-Still to write: `src/cli.rs`, `src/stats.rs`, `src/report.rs`.
+Still to write: `src/cli.rs`, `src/report.rs`.
 
 ## 5. Tests
 
