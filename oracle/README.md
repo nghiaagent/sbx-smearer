@@ -1,5 +1,12 @@
 # sbx-smearer oracle
 
+**Frozen 2026-12-15.** Last checked against sbx-smearer `8a59ece` (PR #15):
+below-Q30 agreement 0.99920 and 0.99924 on the two 100k-read slices, 0.99906
+on HG002. It is not updated for later sbx-smearer changes. Revive it if the
+smear passes change (pass order, `--strand-index`, `smear-override`) or a new
+Demux version changes its smear; expect to fix it against the newer API
+first.
+
 Checks the smear in sbx-smearer against real XOOS Demux 1.2.0 output for the
 same reads. It is a separate crate that depends on sbx-smearer by path
 (`..`), so it builds only next to the program.
