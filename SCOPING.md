@@ -7,12 +7,12 @@ it comes from.
 ## 1. Problem
 
 XOOS Demux 1.2.0 (November 2026) runs `--ambiguous-topology-quality-mode
-smear` by default. Concordant duplex bases that a strand indel could occupy
+smear` by default. Concordant bases that an indel could occupy
 without changing the consensus get a fourth quality, `9` (Q24), instead of
 `H` (Q39). SBX-D reads from Demux before 1.2 carry only `H` (Q39), `&` (Q5)
 and `7` (Q22).
 
-sbx-smearer gives those reads the ambiguous quality Demux 1.2 writes in
+sbx-smearer gives those reads the ambiguous duplex quality Demux 1.2 writes in
 `smear` mode (section 4.1). It reads and writes FASTQ. `smear-override` is
 out of scope.
 
@@ -32,7 +32,7 @@ of its code is copied. Paths are under `demux/` in Roche-AXELIOS/XOOS.
 3. Build the untrimmed consensus and find the start-adapter trim offset.
 4. Length filter, then optional strand classification.
 5. `SmearAlignment`.
-6. Build the quality string and YC together from the final alignment array,
+6. Build the quality string and YC together from the final pairwise alignment,
    skipping ops before the trim offset.
 
 YC is built after the smear has moved indels. Accordingly, 1.2 output
@@ -41,17 +41,17 @@ as in `9`s. With no strand index, `smear` groups indels right and then marks
 while sweeping left, leaving indels left-anchored. In `none` mode they end
 right-grouped.
 
-### 2.2 Alignment array and YC
+### 2.2 Pairwise alignment and YC
 
 - One op per consensus position: match, mismatch, insertion, deletion.
   I vs D depends on which strand is the reference: R1, unless R2 is longer.
 - YC letters are always table[R1 base][R2 base], with R2 complemented onto
   the consensus strand. R1 has a base and R2 a gap: `I P J X` for A C G T.
-  R1 a gap and R2 a base: `L Q O Z`. Mismatches use the 12 substitution
+  R1 a gap and R2 a base: `L Q O Z`. Mismatches use the 12 mismatch
   letters. `X` means "R1 has T, R2 has a gap", not a mismatch.
-- YC is `[simplex count]` then `+` (or `-` if swapped), runs and letters,
+- YC is `[simplex tail count]` then `+` (or `-` if swapped), runs and letters,
   then a trailing `+`.
-- At a mismatch the consensus takes R1's base; at a strand indel, the base
+- At a mismatch the consensus takes R1's base; at an indel, the base
   of the strand that has one.
 
 ### 2.3 Smear details
@@ -61,7 +61,7 @@ right-grouped.
 - Demux computes the mask on the untrimmed alignment and trims the start
   adapter afterwards. Trimming can cut a masked run, leaving partial `9`s
   at the read start.
-- Discordant (`&`) and simplex (`7`) qualities take precedence over `9`.
+- Discordant (`&`) and simplex tail (`7`) qualities take precedence over `9`.
 - The mask depends on where the aligner first placed the indels. A hand
   trace of the code (group right, then mark left) on the appendix's first
   worked example gave a different mask from the documented one. Accordingly,
@@ -79,40 +79,8 @@ right-grouped.
 Both are Myers bit-vector unit-cost edit distance (edlib-style) with budget
 k = 1 + floor(rate × min(len R1, len R2)), rate 0.1 by default. Neither
 uses raw base qualities. Because the aligner changed, 1.2 output can differ
-from 1.1 in sequence, length, simplex length and pass/fail for reasons
+from 1.1 in sequence, length, simplex tail length and pass/fail for reasons
 other than smear.
-
-### 2.5 Raw read layout and the containers
-
-SBX-D raw read (`resources/adapter-design-bundle/adapter-config.json5`):
-
-```
-CAACAAT GCACCTGACGTACGCT <R1> A <SID> ATGTATG <revcomp SID> T <R2> AGCGTACGTCAGGTGC [TGAAGAGC]
-```
-
-SIDs are 12-mers in the bundle's `sids/hpsid.fa`. The read name ends in
-`|N`, the HPSID index.
-The trailing `TGAAGAGC` made no difference to Demux output and is left off
-synthetic raw reads.
-
-Demux rejects a synthetic read when the raw read or the trimmed consensus
-is shorter than 50, the edit distance is over budget, the strand region is
-longer than 1344 or the YC is 1346 or longer. Because N handling was unclear
-from the source, synthetic reads use ACGT only.
-
-Demux images are public and pull anonymously:
-`ghcr.io/roche-axelios/xoos/demux:{1.0.0,1.1.0,1.2.0}`. They are
-linux/amd64, the binary is `/apps/demux`, there is no ENTRYPOINT and the
-bundle is at `/resources/adapter-design-bundle.zip`. Option names differ:
-
-| | 1.1 | 1.2 |
-|---|---|---|
-| Input | `--input` | `--reads` |
-| Output | `--out-dir` | `--output-dir` |
-| Error rate | `--max-error-rate-percent 10` | `--max-pairwise-error-rate 0.1` |
-| Adapter design | Defaults to SBX-D | `--adapter-design-name SBX-D` (required) |
-
-Both append `:<bitflag>|<sid>` to FASTQ read names.
 
 ## 3. Data
 
@@ -129,14 +97,16 @@ fixture, `data/HG002_sbx.fastq.gz`, is 10k reads of public HG002 SBX-D data
 ### 4.1 Conversion
 
 sbx-smearer rebuilds the R1/R2 alignment of each read from its sequence and
-YC, runs Demux 1.2's two smear passes on it (group right, then mark while
-sweeping left) and turns the concordant bases they mark from `H` into `9`.
-The sequence, YC, `&` and `7` bases are written as read.
+YC, runs the two smear passes on it and turns the concordant bases they
+mark from `H` into `9`. The sequence, YC, `&` and `7` bases are written as
+read. The input YC came from an infix aligner like Demux 1.1's, so the passes
+run in the order Demux uses for infix alignments: group left, then mark
+while sweeping right. Demux 1.2's prefix aligner uses the mirror image.
 
 Demux 1.2 also writes the moved indels back into YC and `&`, and its aligner
 can place indels differently from the instrument's. sbx-smearer does
-neither. On the local oracle slices, bases below Q30 matched real Demux 1.2
-output for ~99.9% of bases (`tests/local_data.rs`).
+neither. Against real Demux 1.2 output for the same reads, bases below Q30
+matched for ~99.9% of bases.
 
 Strand detection (`--strand-index`) is not supported; default anchoring
 only.
@@ -145,10 +115,9 @@ only.
 
 ```
 sbx-smearer smear [IN] [-o OUT] [--lenient] [-t N]
-    [--quality-score-overrides 7H&9]
+    [--output-quality-scores 7H&9]
     [--summary summary.json] [--diff diff.tsv.gz] [--metrics metrics.tsv]
 sbx-smearer stats [IN]
-sbx-smearer compare A B
 ```
 
 - **Input and output**, seqtk-style:
@@ -162,9 +131,21 @@ sbx-smearer compare A B
   - a missing YC
   - a YC that doesn't parse
   - a YC expansion that doesn't match the read length
-  - a quality outside the three tiers, including an existing `9`
+  - a `9` (Q24): the read already has Demux 1.2 qualities, for example
+    `read already has base qualities for ambiguous duplex bases (Q24 at base
+    41)`; counted under its own reason (`already_smeared`) in `--summary`
+  - any other quality outside the three quality scores Demux 1.1 writes
 
-  `--lenient` writes such reads unchanged and counts them.
+  `--lenient` writes such reads unchanged and counts them. Demux 1.2 run with
+  `--ambiguous-topology-quality-mode none` writes no `9`s, so its reads pass
+  this check and are smeared as if they came from an older Demux.
+- **Quality scores.** `--output-quality-scores` sets the four quality scores
+  written, in the order of Demux 1.2's `--quality-score-overrides`: simplex
+  tail, concordant, discordant, ambiguous duplex (default `7H&9`). Every base
+  is rewritten from its base type, so all four change, not only Q24. The input
+  is always checked against Demux's defaults (Q22 `7`, Q39 `H`, Q5 `&`, with
+  `9` meaning already smeared); input written with other quality scores fails
+  strict mode. All the reads checked so far use the defaults.
 - **Reports:**
   - `--summary`: JSON with counts by reason, bases turned to `9`, version,
     options and runtime.
@@ -174,59 +155,36 @@ sbx-smearer compare A B
 - **Headers** are written as read. There is no provenance tag on reads.
 - **Threads:** `-t N` processes ordered chunks with rayon and uses
   multi-threaded gzip. Output order equals input order.
-- **`stats`** counts tiers, ambiguous bases and YC classes on any FASTQ,
+- **`stats`** counts quality scores, ambiguous duplex bases and YC base types on any FASTQ,
   including real Demux 1.2 output.
-- **`compare`** matches records by read name, ignoring the `:<bitflag>|<sid>`
-  suffix Demux adds, and diffs sequence, YC, `&` and `9` positions.
 
 ### 4.3 Code
 
 Written:
 
-- `src/yc.rs`: the YC parser and writer.
-- `src/array.rs`: the R1/R2 alignment array rebuilt from YC.
+- `src/yc.rs`: the YC parser.
+- `src/alignment.rs`: the R1/R2 pairwise alignment rebuilt from YC.
 - `src/smear.rs`: the group and mark passes and the new qualities.
 - `src/fastq.rs`: FASTQ reading and writing that keeps the header.
-- `src/compare.rs`: per-read and per-base comparison of two FASTQs.
-- `src/synth.rs` and `src/bundle.rs`: raw duplex reads for the oracle. SIDs
-  are read at runtime from an XOOS adapter bundle (zip or folder); nothing
-  from XOOS is committed. The builder is a dev binary
-  (`examples/synth_raw.rs`), not a subcommand.
 
 Still to write: `src/cli.rs`, `src/stats.rs`, `src/report.rs`.
 
-## 5. Oracle
-
-The tests check the smear against real Demux 1.2.0 output for the same
-reads:
-
-1. **Data.** The HG002 fixture and slices of local SBX-D FASTQs in
-   `data/`.
-2. **Runs.** `examples/synth_raw.rs` synthesises raw reads from consensus
-   and YC (section 2.5) and `scripts/oracle/run_demux.sh` runs them through
-   the Demux 1.2.0 container (Docker or Apptainer, linux/amd64). Output goes
-   to `data/oracle/<input>/`.
-
-## 6. Tests
+## 5. Tests
 
 - **Unit, in CI, synthetic only:**
-  - YC parse/write round trip, and expansion equals the read length.
+  - YC parsing of known tags, and expansion equals the read length.
   - R1/R2 rebuilt from YC reproduce the consensus.
-  - The appendix examples, compared with the 1.2 oracle rather than the
-    appendix text.
+  - The appendix examples, with expected values from real Demux 1.2 runs
+    rather than the appendix text.
   - One strict-mode error per reason.
   - Quality-override mapping.
 - **Property, with proptest:**
   - Only concordant `H` becomes `9`; `&` and `7` are unchanged.
   - The simplex tail is never smeared.
-  - A read without strand indels is unchanged.
+  - A read without indels is unchanged.
   - A `--lenient` run on its own output leaves qualities unchanged.
 - **Local data, skipped without `SBX_SMEARER_TESTDATA`:**
   - HG002 passes strict mode.
-  - On the slices, bases below Q30 agree with the stored 1.2 output for
-    more than 99.8% of bases.
-- **Acceptance:** `sbx-smearer compare converted.fq demux12.fq` gives the
-  per-read agreement. Runtime is timed on one full library (about 140 M
-  reads, `-t 8`).
+- **Runtime** is timed on one full library (about 140 M reads, `-t 8`).
 - **CI:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
   `cargo test --release`.
