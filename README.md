@@ -143,6 +143,13 @@ plus the `bash` and `ps` that Nextflow needs. It fetches the source from GitHub
 at the commit in `SBX_SMEARER_REF`, so the build needs no local files. The
 default is a pushed commit; bump it when the tool changes.
 
+Released versions are published to the GitHub Container Registry by the
+`Publish image` workflow, which runs when a `v*` tag is pushed:
+
+```
+docker pull ghcr.io/nghiaagent/sbx-smearer:0.1.0
+```
+
 To build and test it locally, pass the commit to build:
 
 ```

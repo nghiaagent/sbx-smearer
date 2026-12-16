@@ -1,0 +1,54 @@
+name: Publish image
+
+# Builds the image and pushes it to ghcr.io/<owner>/sbx-smearer:<version>.
+# Runs when a v* tag is pushed, or by hand for a commit that has no tag:
+#   gh workflow run publish.yml -f version=0.1.0
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag, without the v (e.g. 0.1.0)"
+        required: true
+
+jobs:
+  publish:
+    name: docker build, check and push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      INPUT_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the image name and tag
+        run: |
+          version="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          echo "VERSION=${version}" >> "${GITHUB_ENV}"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${version}" >> "${GITHUB_ENV}"
+      # The Dockerfile fetches the source from GitHub, so build the commit this
+      # run is on rather than the Dockerfile's default.
+      - name: Build
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg SBX_SMEARER_REF="${GITHUB_SHA}" \
+            -t "${IMAGE}" .
+      # A tag that disagrees with Cargo.toml would publish a mislabelled image.
+      - name: Check the binary reports this version
+        run: |
+          reported="$(docker run --rm "${IMAGE}" sbx-smearer --version)"
+          echo "${reported}"
+          test "${reported}" = "sbx-smearer ${VERSION}"
+      - name: Smoke test
+        run: |
+          printf '@r1 YC:Z:+5LLQZ7+\nTGCACAACTACCCGTG\n+\nHHHHH&&&&HHHHHHH\n' \
+            | docker run --rm -i "${IMAGE}" sbx-smearer \
+            | tee smeared.fastq
+          sed -n 4p smeared.fastq | grep -q 9
+      - name: Push
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" \
+            | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          docker push "${IMAGE}"
