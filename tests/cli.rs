@@ -1,21 +1,29 @@
 //! Tests for the sbx-smearer program in `src/main.rs`, run as a command on
 //! small made-up FASTQ files.
 //!
-//! The tests run in this order: successful runs, failed runs, the summary,
-//! `--lenient` on the program's own output, the permissions of `OUT`, outputs
-//! that aren't regular files, then a strict run on the HG002 reads when they
-//! are present.
+//! The tests run in this order: successful runs, failed runs (truncated gzip
+//! inputs among them), the summary, `--lenient` on the program's own output,
+//! the permissions of `OUT`, outputs that aren't regular files, `-t` values,
+//! runs with `-t` on more reads than one chunk, runs on a stdin that stays
+//! open, then a strict run on the HG002 reads when they are present.
 
 use std::env;
 use std::fs::{self, read_dir};
 #[cfg(unix)]
 use std::fs::{File, Permissions};
-use std::io::Write;
+use std::io::{Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::process::{Child, ExitStatus};
 use std::process::{Command, Output, Stdio};
+#[cfg(unix)]
+use std::thread::{sleep, spawn};
+#[cfg(unix)]
+use std::time::{Duration, Instant};
 
+use noodles_bgzf::io::Reader as BgzfReader;
 use sbx_smearer::fastq::Record;
 use serde_json::{Value, from_str, json};
 use tempfile::tempdir;
@@ -396,6 +404,49 @@ fn files_in(folder: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Checks that a run on a gzipped input cut short exits 1 naming the input,
+/// without a panic, and leaves no file in the output folder.
+#[test]
+fn truncated_gzip_inputs_fail_with_message() {
+    let cases = truncated_gzip_cases();
+    // Gzip more than one chunk of reads with the program itself and keep the
+    // first half of the bytes, which ends inside a BGZF block. The second of
+    // READS has no ambiguous duplex bases, so the smear leaves it unchanged
+    // and strict runs don't reject it as already smeared.
+    let unchanged = numbered_fastq(&many(&READS[1..2]));
+    let gzipped = run_with_threads("1", "out.fastq.gz", &unchanged).bytes;
+    let truncated = &gzipped[..gzipped.len() / 2];
+    // Run the program on the truncated file and list the output folder
+    // afterwards.
+    let runs: Vec<(Option<i32>, bool, Vec<String>)> = cases
+        .iter()
+        .map(|options| {
+            let folder = tempdir().unwrap();
+            fs::write(folder.path().join("in.fastq.gz"), truncated).unwrap();
+            fs::create_dir(folder.path().join("out")).unwrap();
+            let args = [*options, &["-o", "out/out.fastq", "in.fastq.gz"]].concat();
+            let output = run_program(folder.path(), &args, "");
+            // Keep only the start of the message: the rest is flate2's.
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            (
+                output.status.code(),
+                stderr.starts_with("sbx-smearer: can't read in.fastq.gz"),
+                files_in(&folder.path().join("out")),
+            )
+        })
+        .collect();
+    // Runs should exit 1 with an empty output folder, and stderr should
+    // start with the message naming the input, not with a panic.
+    let expected: Vec<(Option<i32>, bool, Vec<String>)> =
+        cases.iter().map(|_| (Some(1), true, vec![])).collect();
+    assert_eq!(runs, expected);
+}
+
+/// Returns options for runs on a truncated gzipped input.
+fn truncated_gzip_cases() -> Vec<&'static [&'static str]> {
+    vec![&["-t", "4"]]
+}
+
 // Summary
 
 /// Checks the summary JSON written next to `OUT`.
@@ -729,6 +780,444 @@ fn full_device_output_fails_with_message() {
 #[cfg(target_os = "linux")]
 fn full_device_cases() -> Vec<&'static str> {
     vec!["out.fastq", "out.fastq.gz"]
+}
+
+// Threads
+
+/// Checks that `-t` takes only a whole number of at least 1.
+#[test]
+fn invalid_thread_counts_exit_2() {
+    let cases = invalid_thread_cases();
+    // Run the program with each -t value and keep the first line of stderr.
+    let runs: Vec<(Option<i32>, String)> = cases
+        .iter()
+        .map(|(args, _)| {
+            let folder = tempdir().unwrap();
+            let output = run_program(folder.path(), args, "");
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            let first_line = stderr.lines().next().unwrap_or_default().to_string();
+            (output.status.code(), first_line)
+        })
+        .collect();
+    // Runs should exit 2 with clap's message for the value.
+    let expected: Vec<(Option<i32>, String)> = cases
+        .iter()
+        .map(|(_, value)| {
+            (
+                Some(2),
+                format!(
+                    "error: invalid value '{value}' for '--threads <N>': must be a whole \
+                     number of at least 1"
+                ),
+            )
+        })
+        .collect();
+    assert_eq!(runs, expected);
+}
+
+/// Returns arguments with a `-t` value below 1, and that value.
+fn invalid_thread_cases() -> Vec<(&'static [&'static str], &'static str)> {
+    vec![(&["-t", "0", "in.fastq"], "0")]
+}
+
+/// Checks that `-t` above 32 warns that only 32 workers are used, and that
+/// the run still writes the same bytes as `-t 1`.
+#[test]
+fn large_thread_counts_warn() {
+    let cases = large_thread_cases();
+    let input = numbered_fastq(&many(&READS));
+    // Run the program with -t 40 writing to each output.
+    let runs: Vec<(Option<i32>, String, Vec<u8>)> = cases
+        .iter()
+        .map(|name| {
+            let folder = tempdir().unwrap();
+            fs::write(folder.path().join("in.fastq"), &input).unwrap();
+            let output = run_program(folder.path(), &["-t", "40", "-o", name, "in.fastq"], "");
+            (
+                output.status.code(),
+                String::from_utf8(output.stderr).unwrap(),
+                fs::read(folder.path().join(name)).unwrap(),
+            )
+        })
+        .collect();
+    // Runs should exit 0, print the warning before the summary line, and
+    // write the bytes that -t 1 writes.
+    let expected: Vec<(Option<i32>, String, Vec<u8>)> = cases
+        .iter()
+        .map(|name| {
+            (
+                Some(0),
+                "sbx-smearer: -t 40: only 32 workers are used\n\
+                 sbx-smearer: 25000 reads, 25000 smeared, 0 rejected, 37500 ambiguous duplex \
+                 bases\n"
+                    .to_string(),
+                run_with_threads("1", name, &input).bytes,
+            )
+        })
+        .collect();
+    assert_eq!(runs, expected);
+}
+
+/// Returns output file names.
+fn large_thread_cases() -> Vec<&'static str> {
+    vec!["out.fastq.gz"]
+}
+
+/// Checks that every `-t` writes the same bytes as `-t 1`, plain and gzipped;
+/// that the plain output holds the smeared reads; and that the gzipped
+/// output decompresses to the plain output and ends with the one BGZF
+/// end-of-file block.
+#[test]
+fn thread_counts_write_same_bytes() {
+    let cases = thread_count_cases();
+    let input = numbered_fastq(&many(&READS));
+    // Run the program with each -t, writing plain and gzipped output.
+    let runs: Vec<(Written, Written)> = cases
+        .iter()
+        .map(|threads| {
+            (
+                run_with_threads(threads, "out.fastq", &input),
+                run_with_threads(threads, "out.fastq.gz", &input),
+            )
+        })
+        .collect();
+    // Outputs should match those of -t 1, byte for byte.
+    let expected: Vec<&(Written, Written)> = cases.iter().map(|_| &runs[0]).collect();
+    assert_eq!(runs.iter().collect::<Vec<_>>(), expected);
+    // The plain output should be the smeared reads, and the gzipped output
+    // should decompress to the same bytes.
+    let (plain, gzipped) = &runs[0];
+    assert_eq!(plain.bytes, numbered_fastq(&many(&SMEARED)).into_bytes());
+    let mut decompressed = Vec::new();
+    BgzfReader::new(&gzipped.bytes[..])
+        .read_to_end(&mut decompressed)
+        .unwrap();
+    assert_eq!(decompressed, plain.bytes);
+    // The gzipped output should hold the end-of-file block once, at its end:
+    // each chunk is compressed on its own, and none of them may add the block.
+    let end_blocks = gzipped
+        .bytes
+        .windows(BGZF_EOF.len())
+        .filter(|window| *window == BGZF_EOF)
+        .count();
+    assert_eq!((gzipped.bytes.ends_with(&BGZF_EOF), end_blocks), (true, 1));
+}
+
+/// Returns `-t` values: one worker, a few, and more than there are chunks.
+fn thread_count_cases() -> Vec<&'static str> {
+    vec!["1", "2", "8"]
+}
+
+/// The BGZF end-of-file block: an empty BGZF block, from section 4.1.2 of
+/// the SAM specification. Readers take a file that doesn't end with it as cut
+/// short.
+const BGZF_EOF: [u8; 28] = [
+    0x1f, 0x8b, 0x08, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0x06, 0x00, 0x42, 0x43, 0x02, 0x00,
+    0x1b, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
+
+/// What a run wrote to its output file.
+#[derive(Debug, PartialEq, Eq)]
+struct Written {
+    /// Bytes of the file, compressed if gzipped.
+    bytes: Vec<u8>,
+    /// Reads in the file as FASTQ text.
+    fastq: String,
+}
+
+/// Runs the program with `-t threads` on `input` in a new folder and returns
+/// what it wrote to output `name`.
+fn run_with_threads(threads: &str, name: &str, input: &str) -> Written {
+    let folder = tempdir().unwrap();
+    fs::write(folder.path().join("in.fastq"), input).unwrap();
+    run_program(folder.path(), &["-t", threads, "-o", name, "in.fastq"], "");
+    let path = folder.path().join(name);
+    Written {
+        bytes: fs::read(&path).unwrap(),
+        fastq: read_fastq(&path),
+    }
+}
+
+/// Number of reads in the runs with `-t`: more than two chunks of 10,000.
+const MANY_READS: usize = 25_000;
+
+/// Returns [`MANY_READS`] reads by repeating `reads` in order.
+fn many(reads: &[FastqRead]) -> Vec<FastqRead> {
+    reads.iter().copied().cycle().take(MANY_READS).collect()
+}
+
+/// Returns the FASTQ text of the reads, renamed `r1`, `r2` and so on so that
+/// each name is unique.
+fn numbered_fastq(reads: &[FastqRead]) -> String {
+    reads
+        .iter()
+        .zip(1..)
+        .map(|((header, seq, qual), number)| {
+            // Keep the comment fields, such as the YC tag, after the new name.
+            let comment = header
+                .find([' ', '\t'])
+                .map_or("", |start| &header[start..]);
+            format!("@r{number}{comment}\n{seq}\n+\n{qual}\n")
+        })
+        .collect()
+}
+
+/// Checks the exit code, output FASTQ and stderr line of each successful run
+/// with `-t 4`.
+#[test]
+fn threaded_runs_match_expected() {
+    let cases = threaded_run_cases();
+    // Run the program on each input.
+    let runs: Vec<SuccessfulRun> = cases.iter().map(run_threaded_case).collect();
+    // Runs should exit 0 and write the expected reads and stderr line.
+    let expected: Vec<SuccessfulRun> = cases
+        .iter()
+        .map(|case| SuccessfulRun {
+            code: Some(0),
+            gzipped: case.output.ends_with(".gz"),
+            fastq: numbered_fastq(&case.expected),
+            stderr: case.stderr.to_string(),
+        })
+        .collect();
+    assert_eq!(runs, expected);
+}
+
+/// A successful run with `-t 4` on more reads than one chunk.
+struct ThreadedRunCase {
+    /// Options, without `-t`, `-o` and IN.
+    options: &'static [&'static str],
+    /// Output file name for `-o`.
+    output: &'static str,
+    /// Input reads, before numbering.
+    reads: Vec<FastqRead>,
+    /// Expected output reads, before numbering.
+    expected: Vec<FastqRead>,
+    /// Expected stderr.
+    stderr: &'static str,
+}
+
+/// Returns successful runs with `-t 4` with the reads and stderr line each
+/// should write.
+fn threaded_run_cases() -> Vec<ThreadedRunCase> {
+    vec![
+        // Lenient: rejected reads are written unchanged in their places. The
+        // reads have 6 ambiguous duplex bases in every 4, and each rejected
+        // read replaces a read with 1.
+        ThreadedRunCase {
+            options: &["--lenient"],
+            output: "out.fastq",
+            reads: with_rejected(many(&READS)),
+            expected: with_rejected(many(&SMEARED)),
+            stderr: "sbx-smearer: 25000 reads, 24997 smeared, 3 rejected, 37497 ambiguous \
+                     duplex bases\n",
+        },
+    ]
+}
+
+/// Replaces three reads with rejected reads: `r5001` in the middle of the
+/// first chunk, `r7001` later in the same chunk and `r15001` in the second.
+fn with_rejected(mut reads: Vec<FastqRead>) -> Vec<FastqRead> {
+    reads[5_000] = REJECTED[0];
+    reads[7_000] = REJECTED[1];
+    reads[15_000] = REJECTED[2];
+    reads
+}
+
+/// Runs the program with `-t 4` on a case's reads in a new folder and returns
+/// what it wrote.
+fn run_threaded_case(case: &ThreadedRunCase) -> SuccessfulRun {
+    let folder = tempdir().unwrap();
+    fs::write(folder.path().join("in.fastq"), numbered_fastq(&case.reads)).unwrap();
+    let args = [case.options, &["-t", "4", "-o", case.output, "in.fastq"]].concat();
+    let output = run_program(folder.path(), &args, "");
+    let path = folder.path().join(case.output);
+    SuccessfulRun {
+        code: output.status.code(),
+        gzipped: fs::read(&path).unwrap().starts_with(&[0x1f, 0x8b]),
+        fastq: read_fastq(&path),
+        stderr: String::from_utf8(output.stderr).unwrap(),
+    }
+}
+
+/// Checks that a run failing in a later chunk names the first failing read in
+/// input order, even when a worker reaches a later one first, and leaves no
+/// file in the output folder.
+#[test]
+fn late_failed_runs_name_first_read() {
+    let cases = late_failed_run_cases();
+    // Run the program on each input and list the output folder afterwards.
+    let runs: Vec<(Option<i32>, String, Vec<String>)> = cases.iter().map(run_failed_case).collect();
+    // Runs should exit 1 naming the first failing read, with an empty output
+    // folder.
+    let expected: Vec<(Option<i32>, String, Vec<String>)> = cases
+        .iter()
+        .map(|case| (Some(1), case.stderr.to_string(), vec![]))
+        .collect();
+    assert_eq!(runs, expected);
+}
+
+/// Returns strict and lenient runs on reads that fail in the second or third
+/// chunk, with the message each should print.
+fn late_failed_run_cases() -> Vec<FailedRunCase> {
+    let rejected = numbered_fastq(&with_late_rejected(many(&READS)));
+    let both = unparsable_read(&numbered_fastq(&with_late_rejected(many(&READS))), 24_001);
+    vec![
+        // Strict, with rejected reads in the second and third chunks. The
+        // output is gzipped so that the test also covers a failed gzipped run.
+        FailedRunCase {
+            options: &["-t", "4"],
+            input: Some(rejected),
+            output: "out/out.fastq.gz",
+            stderr: "sbx-smearer: read r15001 rejected: no YC tag\n",
+        },
+        // Lenient, with a rejected read in the second chunk and a read that
+        // doesn't parse in the third: the run writes the rejected read and
+        // stops at the read that doesn't parse.
+        FailedRunCase {
+            options: &["--lenient", "-t", "4"],
+            input: Some(both),
+            output: "out/out.fastq",
+            stderr: "sbx-smearer: can't read in.fastq: Expected '@' but found 'r (line 96001)\n",
+        },
+    ]
+}
+
+/// Replaces two reads with rejected reads: `r15001` in the second chunk and
+/// `r24001` in the third.
+fn with_late_rejected(mut reads: Vec<FastqRead>) -> Vec<FastqRead> {
+    reads[15_000] = REJECTED[0];
+    reads[24_000] = REJECTED[1];
+    reads
+}
+
+/// Returns the FASTQ text with the `@` removed from the header of read
+/// `number`, counted from 1, so that the read doesn't parse.
+fn unparsable_read(text: &str, number: usize) -> String {
+    let header_line = (number - 1) * 4;
+    text.split_inclusive('\n')
+        .enumerate()
+        .map(|(index, line)| {
+            if index == header_line {
+                &line[1..]
+            } else {
+                line
+            }
+        })
+        .collect()
+}
+
+// Stdin that stays open
+
+/// Checks that a failed run exits while stdin stays open and more reads keep
+/// arriving: the reader stops after its chunk instead of reading to the end.
+#[cfg(unix)]
+#[test]
+fn failed_runs_stop_while_stdin_stays_open() {
+    let cases = open_stdin_cases();
+    // More reads than 32 chunks arrive before the deadline, so the run can't
+    // end by running out of input.
+    let block = fastq(&READS.repeat(250));
+    let runs: Vec<(Option<i32>, bool)> = cases
+        .iter()
+        .map(|case| {
+            let folder = tempdir().unwrap();
+            let stdout = if case.closed_stdout {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            };
+            let mut child = spawn_program(folder.path(), &[], stdout);
+            // A closed stdout makes the program's first write fail.
+            drop(child.stdout.take());
+            // Feed stdin on its own thread, so that this thread can enforce
+            // the deadline while a write waits on a full pipe. A failed
+            // write means the program has exited and closed its stdin.
+            let mut stdin = child.stdin.take().unwrap();
+            let first = fastq(case.first);
+            let block = block.clone();
+            let feeder = spawn(move || {
+                if stdin.write_all(first.as_bytes()).is_ok() {
+                    while stdin.write_all(block.as_bytes()).is_ok() {}
+                }
+            });
+            let status = wait_until_deadline(&mut child);
+            feeder.join().unwrap();
+            let mut stderr = String::new();
+            child
+                .stderr
+                .take()
+                .unwrap()
+                .read_to_string(&mut stderr)
+                .unwrap();
+            (
+                status.and_then(|status| status.code()),
+                stderr.starts_with(case.stderr),
+            )
+        })
+        .collect();
+    // Runs should exit 1 before the deadline with the expected message.
+    let expected: Vec<(Option<i32>, bool)> = cases.iter().map(|_| (Some(1), true)).collect();
+    assert_eq!(runs, expected);
+}
+
+/// A run that fails while its stdin stays open.
+#[cfg(unix)]
+struct OpenStdinCase {
+    /// Reads sent before the blocks of [`READS`].
+    first: &'static [FastqRead],
+    /// Whether the program's stdout is a pipe closed at the start.
+    closed_stdout: bool,
+    /// Start of the expected stderr.
+    stderr: &'static str,
+}
+
+/// Returns runs that fail while stdin stays open, with the start of the
+/// message each should print.
+#[cfg(unix)]
+fn open_stdin_cases() -> Vec<OpenStdinCase> {
+    vec![
+        // Strict, with a rejected first read.
+        OpenStdinCase {
+            first: &[REJECTED[0]],
+            closed_stdout: false,
+            stderr: "sbx-smearer: read r5 rejected: no YC tag\n",
+        },
+        // Valid reads, written to a closed stdout.
+        OpenStdinCase {
+            first: &[],
+            closed_stdout: true,
+            stderr: "sbx-smearer: can't write stdout",
+        },
+    ]
+}
+
+/// Starts the program in `folder` with `args`, with stdin and stderr piped.
+#[cfg(unix)]
+fn spawn_program(folder: &Path, args: &[&str], stdout: Stdio) -> Child {
+    Command::new(env!("CARGO_BIN_EXE_sbx-smearer"))
+        .current_dir(folder)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(stdout)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+/// Waits up to 10 seconds for the program to exit and returns its exit
+/// status. Kills it and returns `None` if it is still running then.
+#[cfg(unix)]
+fn wait_until_deadline(child: &mut Child) -> Option<ExitStatus> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().unwrap() {
+            return Some(status);
+        }
+        sleep(Duration::from_millis(10));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+    None
 }
 
 // HG002
