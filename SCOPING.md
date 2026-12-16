@@ -118,26 +118,58 @@ only.
 ```
 sbx-smearer [IN] [-o OUT] [--lenient] [-t N]
     [--output-quality-scores 7H&9]
-    [--summary summary.json] [--diff diff.tsv.gz] [--metrics metrics.tsv]
 ```
 
 - **Input and output**, seqtk-style:
   - One input per run: a path, or `-`/nothing for stdin.
   - FASTQ goes to stdout unless `-o` is given.
-  - gzip is detected from the magic bytes on input.
-  - Output is gzipped when `-o` ends in `.gz` or with `--gzip`.
-  - Reports go only to files named by flags; messages go to stderr.
+  - Compressed input (gzip, bzip2, xz, zstd) is detected from its first
+    bytes. Gzip input is decompressed on one thread, by zlib-rs.
+  - Output is gzipped when `-o` ends in `.gz`. Stdout is never compressed.
+    The gzip is written as BGZF blocks, as bgzip writes it, which gzip
+    tools read as ordinary gzip. The blocks are compressed at a fixed
+    level 1 (libdeflate, through noodles-bgzf), which takes 0.38 of the
+    time of level 6 for a file about 7% larger: the file goes straight into
+    mapping, so the time matters more than the size.
+  - When `-o OUT` names a regular file, new or existing, the run also
+    writes its summary, the JSON with the read and base counts, to
+    `OUT.summary.json`: `-o smeared.fastq.gz` gives
+    `smeared.fastq.gz.summary.json`. The name can't be chosen, so the
+    summary can't be pointed at the input or the output by mistake; and it
+    exists only next to `OUT`, so a run that pipes its reads to stdout
+    leaves no file behind.
+  - `OUT` and `OUT.summary.json` appear only when the run succeeds. Each is
+    written to a temp file next to its final name (`OUT.xxxxxx.tmp`) and
+    renamed at the end. The summary is written before `OUT` is renamed, so
+    a summary that can't be written leaves neither file. Both temp files
+    are created before any read is smeared, so a path that can't be
+    written stops the run at once. A run killed by a signal leaves its temp
+    files behind.
+  - A device, a named pipe or any path under `/dev` (`/dev/null`,
+    `/dev/stdout`, `>(cmd)`) has no temp file and no summary: it is written
+    directly, and a failed run leaves whatever had reached it.
+  - An existing `OUT` keeps its permissions. An `OUT` that is a symlink to a
+    file is replaced by a regular file, and the file it pointed to is left
+    as it was.
+  - Messages go to stderr and call the streams `stdin` and `stdout`. The
+    summary names a stdin input `stdin` as well.
   - Several files go through xargs or GNU parallel, not a directory mode.
-- **Strict by default.** The run stops with the read name and reason on:
-  - a missing YC
-  - a YC that doesn't parse
-  - a YC expansion that doesn't match the read length
-  - a `9` (Q24): the read has already been smeared, for example
-    `read already has base qualities for ambiguous duplex bases (Q24 at base
-    41)`; counted under its own reason (`already_smeared`) in `--summary`
-  - any other quality outside the three quality scores Demux 1.1 writes
+- **Strict by default.** A read that fails a check is a rejected read. The
+  run stops at the first one, prints its name and the reject reason, and
+  exits 1. The reject reasons, with their keys in the summary:
+  - `yc_missing`: a missing YC
+  - `yc_unparsable`: a YC that doesn't parse
+  - `yc_length_mismatch`: a YC expansion that doesn't match the read length
+  - `yc_base_mismatch`: a discordant base that is neither of the bases its
+    YC letter gives
+  - `already_smeared`: a `9` (Q24): the read has already been smeared, for
+    example `read already has base qualities for ambiguous duplex bases (Q24
+    at base 41)`
+  - `quality_mismatch`: any other quality that isn't the one Demux before
+    1.2 writes for its base type
 
-  `--lenient` writes such reads unchanged and counts them. Demux 1.2 run with
+  `--lenient` writes rejected reads unchanged and counts them. A FASTQ that
+  doesn't parse stops the run in either mode. Demux 1.2 run with
   `--ambiguous-topology-quality-mode none` writes no `9`s, so its reads pass
   this check and are smeared as if they came from an older Demux.
 - **Quality scores.** `--output-quality-scores` sets the four quality scores
@@ -145,17 +177,54 @@ sbx-smearer [IN] [-o OUT] [--lenient] [-t N]
   tail, concordant, discordant, ambiguous duplex (default `7H&9`). Every base
   is rewritten from its base type, so all four change, not only Q24. The input
   is always checked against Demux's defaults (Q22 `7`, Q39 `H`, Q5 `&`, with
-  `9` meaning already smeared); input written with other quality scores fails
-  strict mode. All the reads checked so far use the defaults.
-- **Reports:**
-  - `--summary`: JSON with counts by reason, bases turned to `9`, version,
-    options and runtime.
-  - `--diff`: per-read TSV with old and new quality where they changed.
-  - `--metrics`: TSV using Demux 1.2 row names (`duplex_bases`,
-    `ambiguous_duplex_bases`, percentages).
+  `9` meaning already smeared); reads written with other quality scores are
+  rejected. All the reads checked so far use the defaults. With `--lenient`,
+  rejected reads keep the quality scores they came with.
+- **Summary.** `OUT.summary.json` is one JSON object: the version, the input
+  and output names, the options, `total_reads`, `smeared_reads`,
+  `rejected_reads`, `rejected_by_reason` (a count per reject reason),
+  `total_bases` and `ambiguous_duplex_bases`. It has no runtime, so the same
+  input and options always give the same file. Every successful run also
+  prints the read counts as one line on stderr, with or without a summary
+  file. Base counts by type and a per-read listing of changed qualities are
+  left to other tools (samtools, or a comparison of the two FASTQs).
+- **Exit codes:** 0 for success, 1 for a rejected read or any other failure,
+  2 for bad arguments.
 - **Headers** are written as read. There is no provenance tag on reads.
-- **Threads:** `-t N` processes ordered chunks with rayon and uses
-  multi-threaded gzip. Output order equals input order.
+- **Threads:** one thread reads chunks of 10,000 reads, N workers smear
+  them, and the main thread writes them, so the three steps overlap.
+  pariter runs the reader thread and the ordered workers; with rayon's
+  ordered collect, reading and smearing took turns.
+  - Each worker smears a whole chunk, formats it as FASTQ and, for `.gz`
+    output, compresses it into BGZF blocks of its own.
+  - `-t N` sets the number of workers and must be at least 1. Reading and
+    writing use 2 more threads, so a job should ask for N + 2 CPUs; `-t 1`,
+    the default, runs 3 threads.
+  - Each of the two queues, chunks read and chunks being smeared, holds 32
+    chunks. A worker beyond 32 would never get a chunk, so `-t` above 32
+    runs 32 workers and prints this warning:
+    `sbx-smearer: -t N: only 32 workers are used`.
+  - The main thread writes the chunks in input order, so output order
+    equals input order. Each chunk is compressed on its own, so its bytes
+    depend only on its reads: every N writes the same bytes, and a `.gz`
+    output holds the same reads as one from earlier versions, but not the
+    same bytes.
+  - Plain output stops gaining at about `-t 4` and `.gz` at about `-t 6`:
+    past that, the one reader thread is the limit.
+  - The allocator is mimalloc, compiled into every build. The reader
+    allocates every read and the workers free it, and with glibc malloc on
+    Linux those threads queued on one lock.
+  - When a run fails (a rejected read in strict mode, a read that doesn't
+    parse, an output that can't be written), a stop flag ends the reader
+    after the chunk it is reading, and the workers finish the chunks
+    already queued. The error still names the first failing read in input
+    order.
+  - Up to 65 chunks are held at once, so peak memory is about 0.3 to
+    0.7 GB, highest when few workers leave the queues full.
+  - On a slow input stream, the first output appears only after 32 chunks
+    have been read.
+  - The reader checks the stop flag only between chunks, so a failed run on
+    a stdin that stalls waits until more data arrives or the pipe closes.
 
 ### 4.3 Code
 
@@ -165,8 +234,8 @@ Written:
 - `src/alignment.rs`: the R1/R2 pairwise alignment rebuilt from YC.
 - `src/smear.rs`: the group and mark passes and the new qualities.
 - `src/fastq.rs`: FASTQ reading and writing that keeps the header.
-
-Still to write: `src/cli.rs`, `src/report.rs`.
+- `src/summary.rs`: the run summary.
+- `src/main.rs`: the command-line program.
 
 ## 5. Tests
 
@@ -175,15 +244,38 @@ Still to write: `src/cli.rs`, `src/report.rs`.
   - R1/R2 rebuilt from YC reproduce the consensus.
   - The appendix examples, with expected values from real Demux 1.2 runs
     rather than the appendix text.
-  - One strict-mode error per reason.
-  - Quality-override mapping.
+  - One rejected read per reject reason.
+  - `--output-quality-scores` parsing.
+  - The counts the summary adds per read, and its JSON text and key order.
 - **Property, with proptest:**
   - Only concordant `H` becomes `9`; `&` and `7` are unchanged.
   - The simplex tail is never smeared.
   - A read without indels is unchanged.
-  - A `--lenient` run on its own output leaves qualities unchanged.
-- **Local data, skipped without `SBX_SMEARER_TESTDATA`:**
-  - HG002 passes strict mode.
-- **Runtime** is timed on one full library (about 140 M reads, `-t 8`).
+- **Program, in CI, synthetic only.** `tests/cli.rs` runs the built program:
+  - Successful runs: plain and `.gz` output, stdin to stdout, `--lenient`,
+    `--output-quality-scores`.
+  - Failed runs: one per reject reason, a FASTQ that doesn't parse (strict
+    and lenient), a missing input and a truncated gzip input. Each leaves
+    no output file, no summary and no temp file.
+  - The summary next to `OUT`, for a file input and for stdin; a run to
+    stdout writes no summary file.
+  - A `--lenient` run on its own output writes the same bytes again.
+  - Outputs that aren't new regular files: `/dev/stdout`, a symlink, an
+    existing file with its own permissions and, on Linux, a full device.
+  - `-t` 1, 2 and 8 write the same bytes, plain and gzipped, and a `.gz`
+    output has one end-of-file block, at its end. A `-t` above 32 warns;
+    `-t 0` exits 2.
+  - `-t 4` on more reads than one chunk: a strict run with rejected reads
+    in the second and third chunks names the first of them, and a lenient
+    run with a rejected read in the second chunk writes that read and stops
+    at a read in the third that doesn't parse.
+  - A stdin that stays open and keeps sending reads: a failed run still
+    exits, for a rejected read and for a closed stdout.
+- **Local data, skipped when the file is absent:**
+  - HG002 passes strict mode with the expected counts.
+- **Runtime** is timed on 500,000 reads at `-t` 1 to 14 on a Linux node
+  with 16 hardware threads, and on 11,775,023 reads (3.0 Gb) on a laptop.
+  On the laptop, a `.gz` output took 8.8 s and a plain one 8.1 s at
+  `-t 6`, and a failed run exited within 0.9 s at every `-t` tried.
 - **CI:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
   `cargo test --release`.

@@ -12,8 +12,6 @@ sbx-smearer produces similar, but not the same output as XOOS Demux 1.2. This is
 
 ## Program flowchart
 
-Dashed boxes are CLI features that aren't written yet.
-
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "13px"}, "flowchart": {"nodeSpacing": 40, "rankSpacing": 40}}}%%
 flowchart TD
@@ -28,11 +26,8 @@ flowchart TD
     M --> Q["Marked Q39 bases → Q24"]
     Q --> OUT[/"FASTQ record with new qualities"/]
     PARSE & ALN & CHECK -->|fails| BAD["Reject read<br/>(SmearError)"]
-    BAD -.-> LEN["--lenient: write the read unchanged"]
-    Q -.-> REP["--summary, --diff, --metrics"]
-
-    classDef todo stroke-dasharray: 5 5
-    class LEN,REP todo
+    BAD --> LEN["Default: stop the run<br/>--lenient: write the read unchanged"]
+    Q --> REP["OUT.summary.json: read and base counts"]
 ```
 
 | Module | Key items | Role |
@@ -41,10 +36,12 @@ flowchart TD
 | `src/yc.rs` | `Yc::parse`, `letter_base_type` | Parses a YC tag into overhangs and duplex tokens |
 | `src/alignment.rs` | `Alignment::from_read`, `Alignment::to_strands` | Rebuilds R1/R2 alignment, rebuilds R1/R2 reads |
 | `src/smear.rs` | `Record::smear`, `Alignment::ambiguity_mask`, `QualityScores` | Checks qualities, smear indels, writes new qualities |
+| `src/summary.rs` | `Summary::add`, `Summary::write_to` | Counts smeared and rejected reads, writes the summary JSON |
+| `src/main.rs` | `Args`, `run`, `Output` | CLI program |
 
 ## CLAUDE ZONE 🤖
 
-Status: the library is done; the CLI isn't written yet.
+Status: the library and the command-line program are written.
 [SCOPING.md](SCOPING.md) has the design, and work packages are GitHub issues
 labelled `scoping`.
 
@@ -108,10 +105,35 @@ HHHH&HH
 HH99&HH
 ```
 
+## Usage
+
+```
+sbx-smearer reads.fastq.gz -o smeared.fastq.gz -t 6
+```
+
+- The input is a FASTQ with SBX-D `YC` tag in each header.
+- The output goes to stdout, or to output file `-o OUT`, which is gzipped if
+  its name ends in `.gz`.
+- By default the run stops at the first rejected read. `--lenient` writes
+  rejected reads unchanged.
+- `-o OUT` also writes the counts of smeared and rejected reads as JSON to
+  `OUT.summary.json`.
+- `-t N` smears and compresses on N worker threads, at maximum 32. Two
+  additional threads are allocated by default for FASTQ reading and writing.
+  At higher worker counts, processing is bottlenecked by FASTQ read/write.
+  - About `-t 4` is enough for plain output and about `-t 6` for `.gz`.
+- `sbx-smearer --help` lists every option.
+
 ## Build
 
 ```
 cargo build --release
+```
+
+Or install straight from GitHub:
+
+```
+cargo install --git https://github.com/nghiaagent/sbx-smearer
 ```
 
 ## Licence

@@ -37,7 +37,7 @@ impl Yc {
     ///
     /// # Errors
     ///
-    /// Returns [`YcError::Parse`] if the tag doesn't have exactly two
+    /// Returns [`YcError::Unparsable`] if the tag doesn't have exactly two
     /// delimiters, a count is malformed, or the duplex segment holds a
     /// character that is neither a digit nor a YC letter.
     pub fn parse(tag: &str) -> Result<Yc, YcError> {
@@ -50,7 +50,7 @@ impl Yc {
             .map(|(index, _)| index)
             .collect();
         if delims.len() != 2 {
-            return Err(YcError::Parse(format!(
+            return Err(YcError::Unparsable(format!(
                 "expected exactly two delimiters, found {} in {tag:?}",
                 delims.len()
             )));
@@ -186,7 +186,7 @@ fn parse_duplex(duplex: &str, tag: &str) -> Result<Vec<Token>, YcError> {
                     base_type,
                 })
             } else {
-                Err(YcError::Parse(format!(
+                Err(YcError::Unparsable(format!(
                     "unexpected character {:?} at duplex offset {start} in {tag:?}",
                     first as char
                 )))
@@ -198,16 +198,18 @@ fn parse_duplex(duplex: &str, tag: &str) -> Result<Vec<Token>, YcError> {
 /// Parses a count in an overhang or the duplex segment.
 fn parse_count(count: &str, tag: &str) -> Result<usize, YcError> {
     if !count.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(YcError::Parse(format!("bad count {count:?} in {tag:?}")));
+        return Err(YcError::Unparsable(format!(
+            "bad count {count:?} in {tag:?}"
+        )));
     }
     if count.starts_with('0') {
-        return Err(YcError::Parse(format!(
+        return Err(YcError::Unparsable(format!(
             "count {count:?} is zero or has a leading zero in {tag:?}"
         )));
     }
     count
         .parse::<usize>()
-        .map_err(|_| YcError::Parse(format!("count {count:?} overflows in {tag:?}")))
+        .map_err(|_| YcError::Unparsable(format!("count {count:?} overflows in {tag:?}")))
 }
 
 /// Reason a YC tag is malformed or doesn't describe its read.
@@ -215,23 +217,23 @@ fn parse_count(count: &str, tag: &str) -> Result<usize, YcError> {
 pub enum YcError {
     /// The tag is malformed.
     #[error("YC does not parse: {0}")]
-    Parse(String),
+    Unparsable(String),
     /// The tag describes a different number of bases from the read's length.
     #[error("YC expands to {expanded} bases but read has {read} bases")]
     LengthMismatch { expanded: usize, read: usize },
     /// A discordant base in the read is neither of the bases its YC letter
     /// gives for R1 and R2.
     #[error("base {pos} is {} but its YC letter is {}", *.base as char, *.letter as char)]
-    Base { pos: usize, letter: u8, base: u8 },
+    BaseMismatch { pos: usize, letter: u8, base: u8 },
 }
 
 impl YcError {
     /// Returns a short machine-readable name for the reason.
     pub fn key(&self) -> &'static str {
         match self {
-            YcError::Parse(_) => "yc_unparsable",
+            YcError::Unparsable(_) => "yc_unparsable",
             YcError::LengthMismatch { .. } => "yc_length_mismatch",
-            YcError::Base { .. } => "yc_base_mismatch",
+            YcError::BaseMismatch { .. } => "yc_base_mismatch",
         }
     }
 }

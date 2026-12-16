@@ -32,8 +32,8 @@ impl Alignment {
     ///
     /// - [`YcError::LengthMismatch`] if the tag describes a different number of
     ///   bases from the read's length.
-    /// - [`YcError::Base`] if a discordant base in the read is neither of the
-    ///   bases its YC letter gives for R1 and R2.
+    /// - [`YcError::BaseMismatch`] if a discordant base in the read is neither
+    ///   of the bases its YC letter gives for R1 and R2.
     pub fn from_read(seq: &[u8], yc: &Yc) -> Result<Alignment, YcError> {
         // Error if the tag doesn't describe every consensus base.
         if yc.len() != seq.len() {
@@ -53,7 +53,7 @@ impl Alignment {
                     // left overhang and the duplex ops so far.
                     let pos = yc.left.len + duplex.len();
                     let consensus_base = seq[pos];
-                    let op = letter_op(base_type, consensus_base).ok_or(YcError::Base {
+                    let op = letter_op(base_type, consensus_base).ok_or(YcError::BaseMismatch {
                         pos,
                         letter,
                         base: consensus_base,
@@ -159,7 +159,7 @@ fn letter_op(base_type: BaseType, consensus_base: u8) -> Option<Op> {
             Strand::R2 => Op::R2Only(indel_base),
         }),
         // A discordant base that doesn't fit gives no op, and `from_read`
-        // returns `YcError::Base`.
+        // returns `YcError::BaseMismatch`.
         BaseType::Mismatch { .. } | BaseType::Indel { .. } => None,
         // YC letters never encode concordant or simplex tail bases.
         BaseType::Concordant | BaseType::Simplex => None,
