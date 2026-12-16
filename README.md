@@ -136,6 +136,30 @@ Or install straight from GitHub:
 cargo install --git https://github.com/nghiaagent/sbx-smearer
 ```
 
+## Container
+
+The `Dockerfile` builds a `linux/amd64` image that holds only `sbx-smearer`,
+plus the `bash` and `ps` that Nextflow needs. It fetches the source from GitHub
+at the commit in `SBX_SMEARER_REF`, so the build needs no local files. The
+default is a pushed commit; bump it when the tool changes.
+
+To build and test it locally, pass the commit to build:
+
+```
+docker build --platform linux/amd64 --build-arg SBX_SMEARER_REF=<sha> \
+  -t sbx-smearer:dev .
+docker run --rm sbx-smearer:dev sbx-smearer --help
+```
+
+To build it with [Seqera Wave](https://seqera.io/wave/) instead, run the Wave
+CLI with an empty context directory. The CLI has no `--build-arg` option, so
+the commit comes from the `Dockerfile` default. The command prints the image
+URL:
+
+```
+wave -f Dockerfile --context "$(mktemp -d)" --platform linux/amd64 --await
+```
+
 ## Licence
 
 MIT; see [LICENSE](LICENSE).
