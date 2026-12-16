@@ -3,9 +3,10 @@
 FROM rust:1-bookworm AS builder
 
 ARG SBX_SMEARER_REPO=https://github.com/nghiaagent/sbx-smearer
-# The Wave CLI has no --build-arg flag, so the pin lives here. It is the tip of
-# nghiaagent/cli. Bump it when the tool changes; override with --build-arg.
-ARG SBX_SMEARER_REF=ca0bd049bbad3ff62fec392d83ec1b68d33839d8
+# The Wave CLI has no --build-arg flag, so the pin lives here. It is the commit
+# on main with the 0.1.0 source, not the release commit, because a commit can't
+# hold its own SHA. Bump it when the tool changes; override with --build-arg.
+ARG SBX_SMEARER_REF=95862fd817c9a3412dca5e9a3c783d10eeeef51f
 
 WORKDIR /src
 # Fetch by SHA: `git clone --branch` cannot take one.
@@ -20,7 +21,7 @@ RUN test -n "${SBX_SMEARER_REF}" \
 FROM debian:bookworm-slim
 
 ARG SBX_SMEARER_REPO=https://github.com/nghiaagent/sbx-smearer
-ARG SBX_SMEARER_REF=ca0bd049bbad3ff62fec392d83ec1b68d33839d8
+ARG SBX_SMEARER_REF=95862fd817c9a3412dca5e9a3c783d10eeeef51f
 
 LABEL org.opencontainers.image.source="${SBX_SMEARER_REPO}" \
       org.opencontainers.image.revision="${SBX_SMEARER_REF}" \
