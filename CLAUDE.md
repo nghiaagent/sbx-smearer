@@ -50,4 +50,4 @@ Adapted from the coding style in posit-dev/ark's and posit-dev/air's AGENTS.md.
 
 ## Version control
 
-GitButler (`but`); branches are `nghiaagent/<short-description>`, commits `type(scope): summary`. To keep the repository out of OneDrive, the `.git` file points to `~/.gitdirs/sbx-smearer`. Work packages are GitHub issues labelled `scoping`.
+GitButler (`but`); branches are `nghiaagent/<short-description>`, commits `type(scope): summary`. Commit, PR and issue titles, and when to bump the version, are set out in CONTRIBUTING.md; read it before writing any of them. To keep the repository out of OneDrive, the `.git` file points to `~/.gitdirs/sbx-smearer`. Work packages are GitHub issues labelled `scoping`.

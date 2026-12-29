@@ -1,0 +1,27 @@
+name: Experiment, question or data note
+description: Something to run, find out or keep in mind about the results
+title: "experiment: "
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What do you want to know, or what should a reader of the results know? Start the title with `experiment`, `question` or `data`, with an optional scope, such as `experiment(metaphlan)`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: method
+    attributes:
+      label: Data and method
+      description: Which runs, samples and settings answer it. Refer to samples by a placeholder, never by their ID.
+    validations:
+      required: false
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What the answer changes
+      description: The decision, page or default that depends on it.
+    validations:
+      required: false
