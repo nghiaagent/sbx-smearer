@@ -144,7 +144,7 @@ at the commit in `SBX_SMEARER_REF`, so the build needs no local files. The
 default is a pushed commit; bump it when the tool changes.
 
 Released versions are published to the GitHub Container Registry by the
-`Publish image` workflow, which runs when a `v*` tag is pushed:
+`Publish image` workflow, which runs when a version tag such as `0.2.0` is pushed:
 
 ```
 docker pull ghcr.io/nghiaagent/sbx-smearer:0.1.0
